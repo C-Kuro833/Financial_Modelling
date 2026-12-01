@@ -41,7 +41,8 @@ SHORT_NAMES = {
 }
 SLEEVE_LABELS = ("MSCI World equities", "Small-cap equities", "Long-term euro bonds",
                  "Short-term euro bonds", "Physical gold")
-PERCENT_ROWS = {"Annualized average return", "Annualized volatility", "Alpha (annualized)", "Maximum drawdown"}
+PERCENT_ROWS = {"Annualized average return", "Annualized volatility", "Alpha (annualized)",
+                "Maximum drawdown", "CAGR", "Worst 12-month return"}
 PLOT_CONFIG = {"displaylogo": False, "scrollZoom": False, "responsive": True,
                "modeBarButtonsToRemove": ["lasso2d", "select2d"]}
 BENCHMARK_OPTIONS = [name for name in gb.PORTFOLIOS if name != gb.STRATEGY]
@@ -140,7 +141,8 @@ h3 { font-size:1.12rem; }
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner="Loading and validating historical market data...")
-def get_market_data():
+def get_market_data(tickers):
+    # The asset universe is part of the cache key (including GLD for the US comparator).
     return gb.load_market_data()
 
 
@@ -200,8 +202,8 @@ def line_chart(frame, names, kind):
         is_highlighted = name in {gb.STRATEGY, "Global 40/60"}
         fig.add_trace(go.Scatter(
             x=frame.index, y=frame[name], mode="lines", name=name,
-            line=dict(color=COLORS[name], width=3 if is_highlighted else 1.65,
-                      dash="solid" if is_highlighted else "dash"),
+            line=dict(color=COLORS[name], width=3 if is_highlighted else 1.1,
+                      dash="solid"),
             hovertemplate="%{x|%b %Y}<br>%{y:.2%}<extra>%{fullData.name}</extra>",
         ))
     if kind == "drawdown":
@@ -245,7 +247,7 @@ def risk_return_chart(metrics, names):
 
 
 try:
-    data = get_market_data()
+    data = get_market_data(tuple(gb.TICKERS))
 except Exception as err:
     st.error("Historical market data could not be loaded or validated. No missing prices have been fabricated.")
     st.caption("Check your internet connection and the data providers, then try again.")
@@ -267,9 +269,13 @@ FREQ_KEY = "rebalance_frequency"
 COST_KEY = "trading_cost_pct"
 CAPITAL_KEY = "starting_capital"
 DEFAULT_STARTING_CAPITAL = 100.0
-PERIOD_KEY = "analysis_period"
+PERIOD_KEY = "analysis_period_10y"
 BENCH_KEY = "visible_benchmarks"
-DEFAULT_PERIOD = (month_labels[0], month_labels[-1])
+DEFAULT_START_INDEX = max(
+    0,
+    int(months.searchsorted(months[-1] - pd.DateOffset(years=10), side="left")),
+)
+DEFAULT_PERIOD = (month_labels[DEFAULT_START_INDEX], month_labels[-1])
 
 
 def valid_period(value):
@@ -353,14 +359,14 @@ with st.sidebar:
     st.markdown("<div class='gb-kicker'>Scenario controls</div>", unsafe_allow_html=True)
     st.markdown("### Backtest settings")
     st.caption("Set the common test window and trading rules. To customize asset weights, open Portfolio Builder.")
-    st.button("Reset all to notebook", on_click=reset_reference, width="stretch", key="reset_reference")
+    st.button("Reset all to defaults", on_click=reset_reference, width="stretch", key="reset_reference")
     period = st.select_slider("Return period", options=month_labels, value=DEFAULT_PERIOD, key=PERIOD_KEY,
-                             help="Every portfolio starts at 1 at the preceding month-end. At least 12 monthly returns are required.")
+                             help="Defaults to the latest 10 years. Earlier data remains selectable. Every portfolio starts at 1 at the preceding month-end; at least 12 monthly returns are required.")
     if not valid_period(period):
         period = DEFAULT_PERIOD
         period_state_was_reset = True
     if period_state_was_reset:
-        st.caption("The saved return period was invalid and has been reset to the full history.")
+        st.caption("The saved return period was invalid and has been reset to the latest 10 years.")
     frequency = st.selectbox("Rebalancing frequency", list(gb.REBALANCE_MONTHS), key=FREQ_KEY,
                              help="Applied equally to every portfolio. Never means buy and hold.")
     trading_cost_pct = st.slider("Trading cost (%)", min_value=0.0, max_value=0.50,
@@ -371,7 +377,6 @@ with st.sidebar:
                                        help="Scales the displayed wealth history; deposits and withdrawals are not modeled.")
     if frequency == "Never":
         st.caption("No rebalancing trades. Initial and final trades are excluded.")
-    st.divider()
     st.markdown("### Compare portfolios")
     selected_benchmarks = st.multiselect("Benchmarks to show", BENCHMARK_OPTIONS, key=BENCH_KEY,
                                          help="Display only; Global 60/40 remains the statistical reference.")
@@ -550,7 +555,7 @@ with builder:
 
 with risk:
     st.subheader("Risk and return comparison")
-    st.caption("Compare the six required assignment measures and month-end maximum drawdown. The same Global 60/40 reference is used even when hidden.")
+    st.caption("Compare the six required assignment measures and four additional notebook measures. The same Global 60/40 reference is used even when hidden.")
     with st.container(border=True):
         panel_heading("Performance measures", "Calculated from aligned monthly net EUR returns. Percentage-point differences on Overview are not relative percentage changes.")
         formatted = metrics.copy().astype(object)
@@ -575,7 +580,10 @@ with risk:
             ("Alpha (annualized)", "12 × monthly regression intercept of portfolio excess returns on Global 60/40 excess returns. Positive alpha is historical benchmark-adjusted return, not proof of skill."),
             ("Beta", "Monthly excess-return regression slope versus Global 60/40. A beta below one indicates lower historical sensitivity to that benchmark."),
             ("Information ratio", "Annualized average active return divided by annualized tracking error versus Global 60/40. Undefined for zero tracking error."),
-            ("Maximum drawdown", "Largest month-end decline from a prior wealth peak; supplementary to the six required measures."),
+            ("Maximum drawdown", "Largest month-end decline from a prior wealth peak, including initial wealth; supplementary to the six required measures."),
+            ("CAGR", "Annualized compound growth rate over the selected return period, including modeled rebalancing costs."),
+            ("Worst 12-month return", "Lowest compounded return across all rolling 12-month periods."),
+            ("Sortino ratio", "Annualized mean excess return divided by annualized downside deviation relative to the monthly risk-free proxy. Nonnegative excess returns contribute zero to downside deviation."),
         ]
         for label, definition in definitions:
             st.markdown(f"**{label}.** {definition}")
@@ -610,7 +618,7 @@ with methodology:
         st.markdown("""
 - Historical simulations are not forecasts. Equity, duration, inflation and currency risk remain, including simultaneous stock and bond declines.
 - DLS is dividend-oriented rather than a pure international small-cap-value fund. VBR, DLS and US comparator funds may not be directly available to EU retail investors.
-- The Global 60/40 benchmark uses equal long- and short-duration euro government bond sleeves, not a broad aggregate bond index. Both Golden Butterfly portfolios share the same gold ETC. The US comparison jointly changes geography, bond duration and currency exposure.
+- The Global 60/40 benchmark uses equal long- and short-duration euro government bond sleeves, not a broad aggregate bond index. The Global Golden Butterfly uses VZLD.DE (or an alternative listing of the same ETC), while the US Golden Butterfly uses GLD. The US comparison jointly changes geography, bond duration, currency exposure and the gold product.
 - The fixed fund universe was selected retrospectively. Surviving funds and historical data availability can introduce selection and survivorship bias. Scenario changes after seeing the results are sensitivity analysis, not an out-of-sample test.
 - No missing prices are fabricated; the loader requires a complete common monthly history. Adjusted prices are total-return proxies, not official NAV returns. Market closing times and FX fixing times may differ.
         """)

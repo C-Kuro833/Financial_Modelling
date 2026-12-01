@@ -43,7 +43,7 @@ Place the four main files and the `.streamlit/` directory in the GitHub reposito
 | Portfolio allocation | Five sliders, 0–100% in 1 percentage point increments | 20% per sleeve | Strategy only; changing one slider redistributes the remainder proportionally across the other sleeves, rounding to integer percentages so the total is always 100%. If the other sleeves all have zero weight, split the remaining budget equally. |
 | Rebalancing frequency | Monthly, Quarterly, Semi-annually, Annually, Never | Annually | All five portfolios. Scheduled calendar month-ends are after that month's return; no rebalance on the final observation. |
 | Transaction costs | 0–0.50%, steps of 0.01 percentage points | 0.10% | All five portfolios; cost on gross purchases and sales at rebalances. Never means no modeled trading fees because initial and final trades are excluded. |
-| Backtesting period | Start and end month, at least 12 consecutive monthly returns | Full sample | All five portfolios; target holdings established at the start of the selected window, wealth starts at 1. |
+| Backtesting period | Start and end month, at least 12 consecutive monthly returns | Latest 10 years (full history remains selectable) | All five portfolios; target holdings established at the start of the selected window, wealth starts at 1. |
 | Small-cap regional split | 0–100% US share of small caps, steps of 1 percentage point | 50% US / 50% international | Strategy only; VBR and DLS divide the small-cap sleeve, leaving its overall weight unchanged. |
 | Benchmark selection | Global 60/40, Global 40/60, MSCI World, US Golden Butterfly | All selected | Display only. Global 60/40 remains the statistical reference even if hidden. If none are selected, the app displays Global 60/40. |
 
@@ -54,7 +54,7 @@ Place the four main files and the `.streamlit/` directory in the GitHub reposito
 - **Risk & Returns:** six assignment measures and monthly maximum drawdown, downloadable numerical CSV, a return–volatility plot, drawdown history and metric definitions.
 - **Methodology & Data:** reference versus selected assumptions, risk-free rate, data-source audit and limitations.
 
-The sidebar contains return period, rebalancing frequency, trading costs and benchmark visibility. Click **Reset all to notebook** to restore every default assumption, including all comparators. **Reset allocation** in Portfolio Builder restores only the weights and small-cap split. The Overview indicates whether the selected assumptions match the notebook reference. All analytics remain in the unchanged `golden_butterfly.py` backend.
+The sidebar contains return period, rebalancing frequency, trading costs and benchmark visibility. Click **Reset all to defaults** to restore every default assumption, including all comparators. **Reset allocation** in Portfolio Builder restores only the weights and small-cap split. All analytics remain in the unchanged `golden_butterfly.py` backend.
 
 The benchmark target allocations never change with the strategy's weights or regional split. Global 40/60 matches the reference equity sleeve, not necessarily a customized scenario. For a comparison that isolates a gold-versus-bonds substitution, keep MSCI World and small caps at 20% each and the small-cap split at 50/50. Use 30% per bond sleeve and 0% gold to reproduce the 40/60 comparator. The US comparison jointly changes regional, duration and currency exposure.
 

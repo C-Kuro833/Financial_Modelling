@@ -91,6 +91,11 @@ ASSETS = {
         "role": "Short-duration US Treasuries",
         "listings": [("SHY", "USD")],
     },
+    "GLD": {
+        "name": "SPDR Gold Shares",
+        "role": "Physical gold (US-listed trust)",
+        "listings": [("GLD", "USD")],
+    },
 }
 
 STRATEGY = "Global Golden Butterfly"
@@ -107,7 +112,7 @@ PORTFOLIO_WEIGHTS = {
     },
     "MSCI World": {"IQQW.DE": 1.00},
     "US Golden Butterfly": {
-        "VTI": 0.20, "VBR": 0.20, "TLT": 0.20, "SHY": 0.20, "VZLD.DE": 0.20,
+        "VTI": 0.20, "VBR": 0.20, "TLT": 0.20, "SHY": 0.20, "GLD": 0.20,
     },
 }
 TICKERS = list(ASSETS)
@@ -198,7 +203,7 @@ def parse_yahoo_chart(payload, ticker, expected_currency, is_fx=False):
 def yahoo_daily(ticker, currency, is_fx=False):
     """Fetch adjusted Yahoo prices with the optional yfinance and chart API readers."""
     errors = []
-    if yf is not None and not is_fx:
+    if yf is not None:
         try:
             asset = yf.Ticker(ticker)
             history = asset.history(
@@ -528,6 +533,9 @@ def performance_measures(returns, benchmark_returns, risk_free):
 
     wealth = np.r_[1.0, (1 + returns).cumprod().to_numpy()]
     max_drawdown = np.min(wealth / np.maximum.accumulate(wealth) - 1)
+    cagr = wealth[-1] ** (k / len(returns)) - 1
+    worst_12m = ((1 + returns).rolling(12).apply(np.prod, raw=True) - 1).min()
+    downside_deviation = np.sqrt(np.mean(np.minimum(excess.to_numpy(), 0.0) ** 2))
     return pd.Series({
         "Annualized average return": k * returns.mean(),
         "Annualized volatility": np.sqrt(k) * returns.std(ddof=1),
@@ -536,6 +544,9 @@ def performance_measures(returns, benchmark_returns, risk_free):
         "Beta": beta,
         "Information ratio": ratio(active.mean(), active.std(ddof=1)),
         "Maximum drawdown": max_drawdown,
+        "CAGR": cagr,
+        "Worst 12-month return": worst_12m,
+        "Sortino ratio": ratio(excess.mean(), downside_deviation),
     })
 
 
@@ -618,7 +629,25 @@ def check_calculations():
     assert np.isclose(identity["Alpha (annualized)"], 0)
     assert np.isnan(identity["Information ratio"])
 
+    # Additional notebook measures, including the risk-free downside target.
+    extra = pd.Series([-0.20, 0.25] + [0.0] * 10 + [0.10], index=dates)
+    zero_rf = pd.Series(0.0, index=dates)
+    extra_m = performance_measures(extra, benchmark, zero_rf)
+    assert np.isclose(extra_m["Maximum drawdown"], -0.20)
+    assert np.isclose(extra_m["CAGR"], 1.10 ** (12 / 13) - 1)
+    assert np.isclose(extra_m["Worst 12-month return"], 0.0)
+    assert np.isclose(extra_m["Sortino ratio"],
+                      np.sqrt(12) * (0.15 / 13) / (0.20 / np.sqrt(13)))
+    short = pd.Series([0.00, 0.03], index=dates[:2])
+    target_rf = pd.Series(0.01, index=dates[:2])
+    short_m = performance_measures(short, benchmark.iloc[:2], target_rf)
+    assert np.isclose(short_m["Sortino ratio"], np.sqrt(12) * 0.005 / np.sqrt(0.01**2 / 2))
+    assert np.isnan(short_m["Worst 12-month return"])
+    assert np.isnan(performance_measures(zero_rf, benchmark, zero_rf)["Sortino ratio"])
+    assert len(extra_m) == 10
+
     assert list(WEIGHTS.columns) == PORTFOLIOS
+    assert WEIGHTS.shape == (10, 5)
     assert np.allclose(WEIGHTS.sum(axis=0), 1)
     assert (WEIGHTS >= 0).all().all()
     assert np.allclose(
@@ -644,8 +673,11 @@ def check_calculations():
         w = build_weights(small_cap_us=split)[STRATEGY]
         assert np.isclose(w["VBR"], .2 * split)
         assert np.isclose(w["DLS"], .2 * (1 - split))
-    assert np.isclose(WEIGHTS.loc["VZLD.DE", "US Golden Butterfly"], 0.20)
-    assert "GLD" not in TICKERS
+    assert np.isclose(WEIGHTS.loc["GLD", "US Golden Butterfly"], 0.20)
+    assert np.isclose(WEIGHTS.loc["VZLD.DE", "US Golden Butterfly"], 0.0)
+    assert np.isclose(WEIGHTS.loc["VZLD.DE", STRATEGY], 0.20)
+    assert np.isclose(WEIGHTS.loc["GLD", STRATEGY], 0.0)
+    assert ASSETS["GLD"]["listings"] == [("GLD", "USD")]
     monthly = backtest(toy, target, 0, "Monthly")
     quarterly = backtest(toy, target, 0, "Quarterly")
     assert np.isclose(monthly["wealth"].iloc[2], 2.25)
