@@ -25,7 +25,7 @@ GRID = "#E3E9EF"
 TEAL = "#28776E"
 GOLD = "#BC933F"
 COLORS = {
-    gb.STRATEGY: "#087F73",
+    gb.STRATEGY: GOLD,
     gb.BENCHMARK: "#596A7F",
     "Global 40/60": "#895F9E",
     "MSCI World": "#D17A22",
@@ -54,7 +54,7 @@ st.markdown("""
   --shadow-card:0 8px 22px rgba(23,42,58,0.055);
 }
 .stApp { background:var(--page); }
-.block-container { max-width:1420px; padding:1.25rem 2.4rem 3rem; }
+.block-container { max-width:1420px; padding:1.9rem 2.4rem 3rem; }
 section[data-testid="stSidebar"] {
   background:linear-gradient(180deg,#fafcfd 0%,#f2f6f7 100%);
   border-right:1px solid var(--line);
@@ -68,22 +68,7 @@ section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size:0.8
 h1,h2,h3 { letter-spacing:-0.035em; color:var(--ink); }
 h2 { font-size:1.45rem; }
 h3 { font-size:1.12rem; }
-.gb-masthead {
-  padding:0.62rem 1.05rem;
-  border:1px solid #e4ebed; border-left:3px solid rgba(40,119,110,0.56);
-  border-radius:12px; margin-bottom:0.55rem;
-  background:linear-gradient(118deg,#fff 0%,#f8fbfa 100%);
-  box-shadow:var(--shadow-soft);
-}
 .gb-kicker { color:var(--teal); font-size:0.68rem; font-weight:700; letter-spacing:0.13em; text-transform:uppercase; margin-bottom:0.35rem; }
-.gb-masthead h1 { font-size:clamp(1.45rem,2.3vw,2rem); line-height:1.12; margin:0; font-weight:740; }
-.gb-context { display:flex; flex-wrap:wrap; gap:0.4rem 0.55rem; font-size:0.79rem; color:var(--muted); margin:0.45rem 0 1rem; line-height:1.5; }
-.gb-context strong { color:var(--ink); font-weight:650; }
-.gb-context span {
-  display:inline-block; padding:0.22rem 0.62rem; border-radius:999px;
-  border:1px solid #e6ecef; background:rgba(255,255,255,0.82);
-  box-shadow:0 1px 3px rgba(23,42,58,0.035);
-}
 .gb-panel-title { font-size:1rem; color:var(--ink); font-weight:650; margin:0.15rem 0 0.25rem; }
 .gb-panel-subtitle { font-size:0.82rem; color:var(--muted); line-height:1.5; margin:0 0 0.75rem; }
 [data-testid="stVerticalBlockBorderWrapper"] {
@@ -105,15 +90,22 @@ h3 { font-size:1.12rem; }
 [data-testid="stMetricLabel"] { color:var(--muted); font-size:0.79rem; }
 [data-testid="stMetricValue"] { font-size:clamp(1.25rem,2.1vw,1.9rem); font-variant-numeric:tabular-nums; letter-spacing:-0.04em; font-weight:660; }
 [data-testid="stMetricDelta"] { font-size:0.73rem; }
-.stTabs [data-baseweb="tab-list"] { gap:1.2rem; border-bottom:1px solid var(--line); }
-.stTabs [data-baseweb="tab"] {
-  font-size:0.89rem; font-weight:600; padding:0.8rem 0.65rem;
-  border-radius:8px 8px 0 0; background:transparent;
-  transition:background 140ms ease, color 140ms ease;
+.stTabs [data-baseweb="tab-list"] {
+  gap:0.3rem; padding:0.32rem; border:1px solid #d9e2e6;
+  border-radius:12px; background:linear-gradient(180deg,#edf2f4 0%,#e6ecef 100%);
+  box-shadow:0 5px 14px rgba(23,42,58,0.11), inset 0 1px 0 rgba(255,255,255,0.85);
 }
-.stTabs [data-baseweb="tab"]:hover { color:var(--teal); background:rgba(40,119,110,0.055); }
-.stTabs [data-baseweb="tab"][aria-selected="true"] { color:var(--teal); }
-.stTabs [data-baseweb="tab-highlight"] { background:var(--teal); height:2px; }
+.stTabs [data-baseweb="tab"] {
+  font-size:0.89rem; font-weight:620; padding:0.62rem 1rem;
+  border-radius:9px; background:transparent; color:var(--muted);
+  transition:background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.stTabs [data-baseweb="tab"]:hover { color:var(--teal); background:rgba(255,255,255,0.7); }
+.stTabs [data-baseweb="tab"][aria-selected="true"] {
+  color:var(--teal); background:#fff; border:1px solid #dce5e8;
+  box-shadow:0 3px 8px rgba(23,42,58,0.16), inset 0 1px 0 #fff;
+}
+.stTabs [data-baseweb="tab-highlight"] { display:none; }
 .stTabs [role="tabpanel"] { padding-top:0.8rem; }
 [data-baseweb="input"]:focus-within, [data-baseweb="select"]:focus-within {
   box-shadow:0 0 0 3px rgba(40,119,110,0.13); border-radius:9px;
@@ -135,12 +127,9 @@ h3 { font-size:1.12rem; }
 .gb-swatch { display:inline-block; height:8px; width:8px; border-radius:2px; margin-right:5px; }
 .gb-footer { color:var(--muted); font-size:0.74rem; border-top:1px solid var(--line); padding-top:0.85rem; margin-top:1.5rem; line-height:1.5; }
 @media (max-width:760px) {
-  .block-container { padding:0.85rem 1rem 2rem; }
-  .gb-masthead { padding:0.58rem 0.8rem; border-radius:10px; }
-  .gb-masthead h1 { font-size:1.5rem; }
-  .gb-context { gap:0.3rem 0.75rem; }
-  .stTabs [data-baseweb="tab-list"] { gap:0.7rem; }
-  .stTabs [data-baseweb="tab"] { font-size:0.81rem; }
+  .block-container { padding:1.3rem 1rem 2rem; }
+  .stTabs [data-baseweb="tab-list"] { gap:0.25rem; padding:0.25rem; flex-wrap:wrap; }
+  .stTabs [data-baseweb="tab"] { font-size:0.76rem; padding:0.48rem 0.55rem; }
   [data-testid="stMetric"] { min-height:90px; padding:0.65rem; }
   [data-testid="stVerticalBlockBorderWrapper"]:hover,[data-testid="stMetric"]:hover {
     transform:none; box-shadow:var(--shadow-soft);
@@ -208,22 +197,19 @@ def plot(fig, key):
 def line_chart(frame, names, kind):
     fig = go.Figure()
     for name in names:
-        is_strategy = name == gb.STRATEGY
-        ytext = "%{y:.2%}" if kind == "drawdown" else "EUR %{y:,.2f}"
+        is_highlighted = name in {gb.STRATEGY, "Global 40/60"}
         fig.add_trace(go.Scatter(
             x=frame.index, y=frame[name], mode="lines", name=name,
-            line=dict(color=COLORS[name], width=3 if is_strategy else 1.65,
-                      dash="dash" if name == gb.BENCHMARK else "solid"),
-            hovertemplate="%{x|%b %Y}<br>" + ytext + "<extra>%{fullData.name}</extra>",
+            line=dict(color=COLORS[name], width=3 if is_highlighted else 1.65,
+                      dash="solid" if is_highlighted else "dash"),
+            hovertemplate="%{x|%b %Y}<br>%{y:.2%}<extra>%{fullData.name}</extra>",
         ))
     if kind == "drawdown":
         style_chart(fig, height=350, ytitle="Loss from prior peak", yformat=".0%")
         fig.add_hline(y=0, line_width=1, line_color=GRID)
     else:
-        style_chart(fig, height=405, ytitle="Portfolio value (EUR)", yformat=",.2f")
-        if not frame.empty:
-            fig.add_hline(y=float(frame[names[0]].iloc[0]), line_width=1,
-                          line_color="#A7B3BF", line_dash="dot")
+        style_chart(fig, height=405, ytitle="Cumulative return", yformat=".0%")
+        fig.add_hline(y=0, line_width=1, line_color="#A7B3BF", line_dash="dot")
     return fig
 
 
@@ -257,13 +243,6 @@ def risk_return_chart(metrics, names):
     fig.update_layout(hovermode="closest", xaxis=dict(showgrid=True, gridcolor=GRID, rangemode="tozero"))
     return fig
 
-
-# Compact page title.
-st.markdown("""
-<div class="gb-masthead">
-  <h1>Global Golden Butterfly</h1>
-</div>
-""", unsafe_allow_html=True)
 
 try:
     data = get_market_data()
@@ -408,7 +387,6 @@ visible_portfolios = [name for name in gb.PORTFOLIOS if name == gb.STRATEGY or n
 # Render the allocation controls before the calculation, even though the Builder
 # is the second tab. Streamlit executes every tab on each rerun, so Overview always
 # uses the latest widget values. Output is still displayed in the declared tab order.
-context_slot = st.empty()
 overview, builder, risk, methodology = st.tabs(["Overview", "Portfolio Builder", "Risk & Returns", "Methodology & Data"])
 with builder:
     st.subheader("Build your allocation")
@@ -444,18 +422,6 @@ transaction_cost = trading_cost_pct / 100
 cost_bps = round(transaction_cost * 10000)
 start_date, end_date = (label_to_date[label] for label in period)
 month_span = (end_date.year - start_date.year) * 12 + end_date.month - start_date.month
-reference_case = (sleeve_pct == (20, 20, 20, 20, 20) and us_pct == 50 and
-                  frequency == gb.DEFAULT_REBALANCE and math.isclose(transaction_cost, gb.COST) and
-                  tuple(period) == (month_labels[0], month_labels[-1]))
-scenario_label = "Notebook reference" if reference_case else "Custom scenario"
-rebalance_label = "Buy & hold" if frequency == "Never" else frequency
-context_slot.markdown(
-    f'<div class="gb-context"><span><strong>{scenario_label}</strong></span>'
-    f'<span>{start_date:%b %Y} – {end_date:%b %Y}</span><span>{starting_capital:,.2f} EUR start capital</span>'
-    f'<span>{rebalance_label}</span><span>{cost_bps} bps trading cost</span></div>',
-    unsafe_allow_html=True,
-)
-
 with builder:
     with composition_col:
         with st.container(border=True):
@@ -503,13 +469,13 @@ benchmark = result.metrics[gb.BENCHMARK]
 wealth = result.wealth * starting_capital
 selected_months = result.returns.index
 drawdown = wealth.div(wealth.cummax()) - 1
+cumulative_return = wealth.div(starting_capital) - 1
 
 with overview:
-    st.subheader("Investment overview")
-    st.caption(f"{len(selected_months)} monthly returns · Net of modeled rebalancing costs · Historical simulation, not a forecast")
-    cards = st.columns(4, gap="small")
+    st.subheader("Global Golden Butterfly · Investment overview")
+    cards = st.columns(5, gap="small")
     for col, metric, label, is_pct, lower_better in zip(
-        cards,
+        cards[:4],
         ["Annualized average return", "Annualized volatility", "Sharpe ratio", "Maximum drawdown"],
         ["Average return p.a.", "Volatility p.a.", "Sharpe ratio", "Max. drawdown"],
         [True, True, False, True], [False, True, False, False],
@@ -517,37 +483,45 @@ with overview:
         col.metric(label, fmt(strategy[metric], is_pct),
                    delta=difference(strategy[metric], benchmark[metric], is_pct),
                    delta_color="inverse" if lower_better else "normal")
-    st.caption("KPI differences are versus Global 60/40. Return is the annualized arithmetic average, not CAGR; drawdown uses month-end values. 'pp' denotes percentage points.")
-    ending_values = st.columns(2)
-    ending_values[0].metric("Global Golden Butterfly end value",
-                            f"{wealth[gb.STRATEGY].iloc[-1]:,.2f} EUR",
-                            delta=f"{wealth[gb.STRATEGY].iloc[-1] - starting_capital:+,.2f} EUR")
-    ending_values[1].metric("Global 60/40 end value",
-                            f"{wealth[gb.BENCHMARK].iloc[-1]:,.2f} EUR",
-                            delta=f"{wealth[gb.BENCHMARK].iloc[-1] - starting_capital:+,.2f} EUR")
+    butterfly_end_value = wealth[gb.STRATEGY].iloc[-1]
+    cards[4].metric("Butterfly end value", f"{butterfly_end_value:,.2f} EUR",
+                    delta=f"{butterfly_end_value - starting_capital:+,.2f} EUR")
+    st.caption("KPI differences are measured against the fixed Global 60/40 reference.")
     with st.container(border=True):
-        panel_heading("Historical capital development",
-                      f"Each selected portfolio begins with {starting_capital:,.2f} EUR. No deposits or withdrawals are included.")
-        plot(line_chart(wealth, visible_portfolios, "wealth"), "wealth_chart")
-    left, right = st.columns([1, 1], gap="medium")
-    with left:
-        with st.container(border=True):
-            panel_heading("Current target allocation", "Equity, fixed income and gold in the selected scenario.")
-            equity, bonds = world_pct + small_pct, long_pct + short_pct
-            groups = [("Equity", equity, "#365C86"), ("Bonds", bonds, TEAL), ("Gold", gold_pct, GOLD)]
-            # This composition bar is descriptive, not a separate calculation.
-            segments = "".join(f'<div style="width:{v}%;background:{c};height:20px"></div>' for _, v, c in groups if v)
-            legend = "".join(f'<span><i class="gb-swatch" style="background:{c}"></i>{n} <strong>{v}%</strong></span>' for n, v, c in groups)
-            st.markdown('<div style="display:flex;overflow:hidden;border-radius:6px;background:#E3E9EF">' + segments + '</div>' + '<div class="gb-legend">' + legend + '</div>', unsafe_allow_html=True)
-            st.caption("Open Portfolio Builder to adjust all five sleeves or change the regional small-cap split.")
-    with right:
-        with st.container(border=True):
-            panel_heading("Reading the trade-off", "Comparison with the fixed-allocation Global 60/40 reference under the selected trading rules.")
-            return_gap = (strategy["Annualized average return"] - benchmark["Annualized average return"]) * 100
-            risk_gap = (strategy["Annualized volatility"] - benchmark["Annualized volatility"]) * 100
-            dd_gap = (strategy["Maximum drawdown"] - benchmark["Maximum drawdown"]) * 100
-            st.markdown(f"Average return difference: **{return_gap:+.2f} pp/year**  \nVolatility difference: **{risk_gap:+.2f} pp/year**  \nMaximum drawdown difference: **{dd_gap:+.2f} pp**")
-            st.caption("A positive drawdown difference indicates a smaller peak-to-trough loss. Lower volatility is not a guarantee of capital preservation.")
+        panel_heading("Cumulative return",
+                      "Cumulative portfolio performance over the selected period, net of modeled rebalancing costs.")
+        plot(line_chart(cumulative_return, visible_portfolios, "return"), "return_chart")
+    comparison_names = [name for name in visible_portfolios if name != gb.STRATEGY]
+    with st.container(border=True):
+        panel_heading("Comparison end values", "End capital for the benchmark portfolios currently selected.")
+        comparison_columns = st.columns(min(4, len(comparison_names)), gap="small")
+        for col, name in zip(comparison_columns, comparison_names):
+            end_value = wealth[name].iloc[-1]
+            col.metric(name, f"{end_value:,.2f} EUR",
+                       delta=f"{end_value - starting_capital:+,.2f} EUR")
+    with st.container(border=True):
+        panel_heading("Current target allocation", "Selected portfolio weights across the five investment sleeves.")
+        groups = [
+            (SLEEVE_LABELS[0], world_pct, ASSET_COLORS["IQQW.DE"]),
+            (SLEEVE_LABELS[1], small_pct, ASSET_COLORS["VBR"]),
+            (SLEEVE_LABELS[2], long_pct, ASSET_COLORS["IBCL.DE"]),
+            (SLEEVE_LABELS[3], short_pct, ASSET_COLORS["IBCA.DE"]),
+            (SLEEVE_LABELS[4], gold_pct, ASSET_COLORS["VZLD.DE"]),
+        ]
+        segments = "".join(
+            f'<div title="{name}: {weight}%" style="width:{weight}%;background:{color};height:22px"></div>'
+            for name, weight, color in groups if weight
+        )
+        legend = "".join(
+            f'<span><i class="gb-swatch" style="background:{color}"></i>{name} <strong>{weight}%</strong></span>'
+            for name, weight, color in groups
+        )
+        st.markdown(
+            '<div style="display:flex;overflow:hidden;border-radius:7px;background:#E3E9EF">'
+            + segments + '</div><div class="gb-legend">' + legend + '</div>',
+            unsafe_allow_html=True,
+        )
+        st.caption("Open Portfolio Builder to adjust all five sleeves or change the regional small-cap split.")
 
 with builder:
     with st.container(border=True):
@@ -623,7 +597,7 @@ with methodology:
             ("Regression / active-return reference", gb.BENCHMARK, gb.BENCHMARK),
         ], columns=["Assumption", "Notebook reference", "Selected scenario"])
         st.dataframe(assumptions, width="stretch", hide_index=True)
-        st.markdown("**Trading implementation.** Fixed target weights are restored at the selected calendar month-end, after that month's return. Trading costs apply to gross purchases and sales. Initial formation, final liquidation, taxes, advisory fees and explicit FX conversion fees are excluded. Never means no rebalancing. Each selected window starts with fresh target weights; the wealth chart scales the normalized return path by the selected starting capital. No deposits or withdrawals are simulated.")
+        st.markdown("**Trading implementation.** Fixed target weights are restored at the selected calendar month-end, after that month's return. Trading costs apply to gross purchases and sales. Initial formation, final liquidation, taxes, advisory fees and explicit FX conversion fees are excluded. Never means no rebalancing. Each selected window starts with fresh target weights. Cumulative returns are measured from the selected period start; ending euro values scale with the selected starting capital. No deposits or withdrawals are simulated.")
         st.markdown("**Data and risk-free rate.** Adjusted closing prices proxy reinvested distributions. Foreign-currency assets are translated into EUR without currency hedging. The previous month-end ECB deposit facility rate divided by 12 is the monthly EUR risk-free proxy.")
     with st.container(border=True):
         panel_heading("Validated data sources", "Actual instruments and exchange listings used by the shared data loader.")
