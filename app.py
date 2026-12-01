@@ -25,15 +25,15 @@ GRID = "#E3E9EF"
 TEAL = "#28776E"
 GOLD = "#BC933F"
 COLORS = {
-    gb.STRATEGY: TEAL,
-    gb.BENCHMARK: "#61758B",
-    "Global 40/60": "#89769E",
-    "MSCI World": "#C28448",
-    "US Golden Butterfly": "#4668AE",
+    gb.STRATEGY: "#087F73",
+    gb.BENCHMARK: "#596A7F",
+    "Global 40/60": "#895F9E",
+    "MSCI World": "#D17A22",
+    "US Golden Butterfly": "#386CB0",
 }
 ASSET_COLORS = {
-    "IQQW.DE": "#365C86", "VBR": "#6488B3", "DLS": "#9AB4D1",
-    "IBCL.DE": "#28776E", "IBCA.DE": "#82AFA4", "VZLD.DE": GOLD,
+    "IQQW.DE": "#3568A8", "VBR": "#D9822B", "DLS": "#9668A5",
+    "IBCL.DE": "#168477", "IBCA.DE": "#57998C", "VZLD.DE": "#C39A2B",
 }
 SHORT_NAMES = {
     "IQQW.DE": "MSCI World", "VBR": "US small-cap value", "DLS": "International small caps",
@@ -48,10 +48,19 @@ BENCHMARK_OPTIONS = [name for name in gb.PORTFOLIOS if name != gb.STRATEGY]
 
 st.markdown("""
 <style>
-:root { --ink:#172a3a; --muted:#627588; --line:#e3e9ef; --teal:#28776e; }
-.block-container { max-width:1420px; padding:2.1rem 2.4rem 3rem; }
-section[data-testid="stSidebar"] { border-right:1px solid var(--line); }
-section[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top:0.6rem; }
+:root {
+  --ink:#172a3a; --muted:#627588; --line:#e3e9ef; --teal:#28776e;
+  --page:#f6f8fa; --surface:#fff; --shadow-soft:0 3px 10px rgba(23,42,58,0.045);
+  --shadow-card:0 8px 22px rgba(23,42,58,0.055);
+}
+.stApp { background:var(--page); }
+.block-container { max-width:1420px; padding:1.25rem 2.4rem 3rem; }
+section[data-testid="stSidebar"] {
+  background:linear-gradient(180deg,#fafcfd 0%,#f2f6f7 100%);
+  border-right:1px solid var(--line);
+  box-shadow:2px 0 16px rgba(23,42,58,0.035);
+}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding:0.8rem 0.6rem 1rem; }
 section[data-testid="stSidebar"] h3 { font-size:1.04rem; letter-spacing:-0.015em; }
 section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] { font-size:0.8rem; }
 section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size:0.85rem; font-weight:550; }
@@ -59,38 +68,83 @@ section[data-testid="stSidebar"] [data-testid="stWidgetLabel"] p { font-size:0.8
 h1,h2,h3 { letter-spacing:-0.035em; color:var(--ink); }
 h2 { font-size:1.45rem; }
 h3 { font-size:1.12rem; }
-.gb-masthead { padding:0.7rem 0 1.15rem; border-bottom:1px solid var(--line); margin-bottom:0.8rem; }
-.gb-kicker { color:var(--teal); font-size:0.73rem; font-weight:700; letter-spacing:0.13em; text-transform:uppercase; margin-bottom:0.65rem; }
-.gb-masthead h1 { font-size:clamp(1.75rem,3.3vw,2.7rem); line-height:1.1; margin:0; font-weight:740; }
-.gb-masthead p { margin:0.6rem 0 0; color:var(--muted); font-size:0.96rem; line-height:1.6; max-width:800px; }
-.gb-context { display:flex; flex-wrap:wrap; gap:0.35rem 1rem; font-size:0.79rem; color:var(--muted); margin:0.35rem 0 0.9rem; line-height:1.5; }
+.gb-masthead {
+  padding:0.62rem 1.05rem;
+  border:1px solid #e4ebed; border-left:3px solid rgba(40,119,110,0.56);
+  border-radius:12px; margin-bottom:0.55rem;
+  background:linear-gradient(118deg,#fff 0%,#f8fbfa 100%);
+  box-shadow:var(--shadow-soft);
+}
+.gb-kicker { color:var(--teal); font-size:0.68rem; font-weight:700; letter-spacing:0.13em; text-transform:uppercase; margin-bottom:0.35rem; }
+.gb-masthead h1 { font-size:clamp(1.45rem,2.3vw,2rem); line-height:1.12; margin:0; font-weight:740; }
+.gb-context { display:flex; flex-wrap:wrap; gap:0.4rem 0.55rem; font-size:0.79rem; color:var(--muted); margin:0.45rem 0 1rem; line-height:1.5; }
 .gb-context strong { color:var(--ink); font-weight:650; }
-.gb-context span { display:inline-block; }
+.gb-context span {
+  display:inline-block; padding:0.22rem 0.62rem; border-radius:999px;
+  border:1px solid #e6ecef; background:rgba(255,255,255,0.82);
+  box-shadow:0 1px 3px rgba(23,42,58,0.035);
+}
 .gb-panel-title { font-size:1rem; color:var(--ink); font-weight:650; margin:0.15rem 0 0.25rem; }
 .gb-panel-subtitle { font-size:0.82rem; color:var(--muted); line-height:1.5; margin:0 0 0.75rem; }
-[data-testid="stVerticalBlockBorderWrapper"], [data-testid="stLayoutWrapper"]:has(> div[data-testid="stVerticalBlockBorderWrapper"]) { border-color:var(--line); }
-[data-testid="stMetric"] { background:#fff; border:1px solid var(--line); border-radius:12px; padding:0.9rem 1rem; min-height:110px; box-shadow:0 2px 6px rgba(23,42,58,0.025); }
+[data-testid="stVerticalBlockBorderWrapper"] {
+  border:1px solid var(--line) !important; border-radius:14px;
+  background:var(--surface); box-shadow:var(--shadow-soft);
+  transition:box-shadow 160ms ease, transform 160ms ease;
+}
+[data-testid="stVerticalBlockBorderWrapper"]:hover {
+  box-shadow:var(--shadow-card); transform:translateY(-1px);
+}
+[data-testid="stLayoutWrapper"]:has(> div[data-testid="stVerticalBlockBorderWrapper"]) { border-color:var(--line); }
+[data-testid="stMetric"] {
+  background:linear-gradient(145deg,#fff 0%,#fbfcfd 100%);
+  border:1px solid var(--line); border-radius:14px; padding:0.9rem 1rem;
+  min-height:110px; box-shadow:var(--shadow-soft);
+  transition:box-shadow 160ms ease, transform 160ms ease;
+}
+[data-testid="stMetric"]:hover { box-shadow:var(--shadow-card); transform:translateY(-2px); }
 [data-testid="stMetricLabel"] { color:var(--muted); font-size:0.79rem; }
 [data-testid="stMetricValue"] { font-size:clamp(1.25rem,2.1vw,1.9rem); font-variant-numeric:tabular-nums; letter-spacing:-0.04em; font-weight:660; }
 [data-testid="stMetricDelta"] { font-size:0.73rem; }
 .stTabs [data-baseweb="tab-list"] { gap:1.2rem; border-bottom:1px solid var(--line); }
-.stTabs [data-baseweb="tab"] { font-size:0.89rem; font-weight:600; padding:0.8rem 0.15rem; background:transparent; }
+.stTabs [data-baseweb="tab"] {
+  font-size:0.89rem; font-weight:600; padding:0.8rem 0.65rem;
+  border-radius:8px 8px 0 0; background:transparent;
+  transition:background 140ms ease, color 140ms ease;
+}
+.stTabs [data-baseweb="tab"]:hover { color:var(--teal); background:rgba(40,119,110,0.055); }
+.stTabs [data-baseweb="tab"][aria-selected="true"] { color:var(--teal); }
 .stTabs [data-baseweb="tab-highlight"] { background:var(--teal); height:2px; }
 .stTabs [role="tabpanel"] { padding-top:0.8rem; }
-[data-testid="stDataFrame"] { border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-.stButton > button,.stDownloadButton > button { border-radius:8px; font-size:0.85rem; font-weight:600; }
+[data-baseweb="input"]:focus-within, [data-baseweb="select"]:focus-within {
+  box-shadow:0 0 0 3px rgba(40,119,110,0.13); border-radius:9px;
+}
+[data-testid="stDataFrame"] {
+  border:1px solid var(--line); border-radius:10px; overflow:hidden;
+  box-shadow:var(--shadow-soft);
+}
+.stButton > button,.stDownloadButton > button {
+  border-radius:9px; font-size:0.85rem; font-weight:600;
+  transition:box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
+}
+.stButton > button:hover,.stDownloadButton > button:hover {
+  transform:translateY(-1px); box-shadow:0 4px 12px rgba(23,42,58,0.10);
+  border-color:#b9cbc8;
+}
 [data-testid="stCaptionContainer"] { color:var(--muted); }
 .gb-legend { display:flex; gap:0.7rem 1rem; flex-wrap:wrap; color:var(--muted); font-size:0.79rem; margin:0.45rem 0; }
 .gb-swatch { display:inline-block; height:8px; width:8px; border-radius:2px; margin-right:5px; }
 .gb-footer { color:var(--muted); font-size:0.74rem; border-top:1px solid var(--line); padding-top:0.85rem; margin-top:1.5rem; line-height:1.5; }
 @media (max-width:760px) {
-  .block-container { padding:1.2rem 1rem 2rem; }
-  .gb-masthead h1 { font-size:1.8rem; }
-  .gb-masthead p { font-size:0.86rem; }
+  .block-container { padding:0.85rem 1rem 2rem; }
+  .gb-masthead { padding:0.58rem 0.8rem; border-radius:10px; }
+  .gb-masthead h1 { font-size:1.5rem; }
   .gb-context { gap:0.3rem 0.75rem; }
   .stTabs [data-baseweb="tab-list"] { gap:0.7rem; }
   .stTabs [data-baseweb="tab"] { font-size:0.81rem; }
   [data-testid="stMetric"] { min-height:90px; padding:0.65rem; }
+  [data-testid="stVerticalBlockBorderWrapper"]:hover,[data-testid="stMetric"]:hover {
+    transform:none; box-shadow:var(--shadow-soft);
+  }
 }
 </style>
 """, unsafe_allow_html=True)
@@ -204,13 +258,10 @@ def risk_return_chart(metrics, names):
     return fig
 
 
-# A quiet, editorial header instead of a large promotional banner.
+# Compact page title.
 st.markdown("""
 <div class="gb-masthead">
-  <div class="gb-kicker">Financial Modeling / Group CH</div>
   <h1>Global Golden Butterfly</h1>
-  <p>Portfolio lab for European investors approaching retirement. Explore how asset allocation,
-  trading rules and investment periods affect historical growth and downside risk.</p>
 </div>
 """, unsafe_allow_html=True)
 
