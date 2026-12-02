@@ -141,8 +141,8 @@ h3 { font-size:1.12rem; }
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner="Loading and validating historical market data...")
-def get_market_data(tickers):
-    # The asset universe is part of the cache key (including GLD for the US comparator).
+def get_market_data(reference_listings, sample_start, sample_end, acquisition_versions):
+    # Fixed dataset definition is part of the cache key.
     return gb.load_market_data()
 
 
@@ -204,14 +204,15 @@ def line_chart(frame, names, kind):
             x=frame.index, y=frame[name], mode="lines", name=name,
             line=dict(color=COLORS[name], width=3 if is_highlighted else 1.1,
                       dash="solid"),
-            hovertemplate="%{x|%b %Y}<br>%{y:.2%}<extra>%{fullData.name}</extra>",
+            hovertemplate=("%{x|%b %Y}<br>%{y:.2%}<extra>%{fullData.name}</extra>"
+                           if kind == "drawdown" else "%{x|%b %Y}<br>%{y:.3f}<extra>%{fullData.name}</extra>"),
         ))
     if kind == "drawdown":
         style_chart(fig, height=350, ytitle="Loss from prior peak", yformat=".0%")
         fig.add_hline(y=0, line_width=1, line_color=GRID)
     else:
-        style_chart(fig, height=405, ytitle="Cumulative return", yformat=".0%")
-        fig.add_hline(y=0, line_width=1, line_color="#A7B3BF", line_dash="dot")
+        style_chart(fig, height=405, ytitle="Value of EUR 1 invested", yformat=".2f")
+        fig.add_hline(y=1, line_width=1, line_color="#A7B3BF", line_dash="dot")
     return fig
 
 
@@ -247,10 +248,11 @@ def risk_return_chart(metrics, names):
 
 
 try:
-    data = get_market_data(tuple(gb.TICKERS))
+    data = get_market_data(tuple(gb.REFERENCE_LISTINGS.items()), gb.START_DATE,
+                           gb.END_DATE, tuple(gb.ACQUISITION_VERSIONS.items()))
 except Exception as err:
     st.error("Historical market data could not be loaded or validated. No missing prices have been fabricated.")
-    st.caption("Check your internet connection and the data providers, then try again.")
+    st.caption("The app uses the same fixed Yahoo Finance and ECB sources as the notebook. Check provider access and retry; no alternate source or listing is substituted.")
     if st.button("Retry market data", key="retry_data"):
         get_market_data.clear()
         st.rerun()
@@ -267,20 +269,17 @@ ALLOCATION_BASIS_KEY = "sleeve_weight_basis"
 SPLIT_KEY = "small_cap_us_pct"
 FREQ_KEY = "rebalance_frequency"
 COST_KEY = "trading_cost_pct"
-CAPITAL_KEY = "starting_capital"
-DEFAULT_STARTING_CAPITAL = 100.0
-PERIOD_KEY = "analysis_period_10y"
+CAPITAL_KEY = "starting_capital_reference"
+DEFAULT_STARTING_CAPITAL = 1.0
+PERIOD_KEY = "analysis_period_reference"
 BENCH_KEY = "visible_benchmarks"
-DEFAULT_START_INDEX = max(
-    0,
-    int(months.searchsorted(months[-1] - pd.DateOffset(years=10), side="left")),
-)
-DEFAULT_PERIOD = (month_labels[DEFAULT_START_INDEX], month_labels[-1])
+DEFAULT_PERIOD = (month_labels[0], month_labels[-1])
 
 
 def valid_period(value):
     return (isinstance(value, (tuple, list)) and len(value) == 2 and
-            all(isinstance(label, str) and label in label_to_date for label in value))
+            all(isinstance(label, str) and label in label_to_date for label in value) and
+            label_to_date[value[0]] <= label_to_date[value[1]])
 
 
 def reset_allocation():
@@ -359,22 +358,22 @@ with st.sidebar:
     st.markdown("<div class='gb-kicker'>Scenario controls</div>", unsafe_allow_html=True)
     st.markdown("### Backtest settings")
     st.caption("Set the common test window and trading rules. To customize asset weights, open Portfolio Builder.")
-    st.button("Reset all to defaults", on_click=reset_reference, width="stretch", key="reset_reference")
+    st.button("Reset to notebook reference", on_click=reset_reference, width="stretch", key="reset_reference")
     period = st.select_slider("Return period", options=month_labels, value=DEFAULT_PERIOD, key=PERIOD_KEY,
-                             help="Defaults to the latest 10 years. Earlier data remains selectable. Every portfolio starts at 1 at the preceding month-end; at least 12 monthly returns are required.")
+                             help="Defaults to the full notebook reference window (February 2008 to November 2026). Every portfolio starts at 1 at the preceding month-end; at least 12 monthly returns are required.")
     if not valid_period(period):
         period = DEFAULT_PERIOD
         period_state_was_reset = True
     if period_state_was_reset:
-        st.caption("The saved return period was invalid and has been reset to the latest 10 years.")
+        st.caption("The saved return period was invalid and has been reset to the full notebook reference window.")
     frequency = st.selectbox("Rebalancing frequency", list(gb.REBALANCE_MONTHS), key=FREQ_KEY,
                              help="Applied equally to every portfolio. Never means buy and hold.")
     trading_cost_pct = st.slider("Trading cost (%)", min_value=0.0, max_value=0.50,
                                  step=0.01, format="%.2f%%", key=COST_KEY,
                                  help="Cost on gross purchases and sales. 0.10% equals 10 basis points.")
-    starting_capital = st.number_input("Starting capital (EUR)", min_value=1.0, step=100.0,
+    starting_capital = st.number_input("Starting capital (EUR)", min_value=1.0, step=1.0,
                                        format="%.2f", key=CAPITAL_KEY,
-                                       help="Scales the displayed wealth history; deposits and withdrawals are not modeled.")
+                                       help="Scales the displayed end values; the normalized performance chart always starts at 1. Deposits and withdrawals are not modeled.")
     if frequency == "Never":
         st.caption("No rebalancing trades. Initial and final trades are excluded.")
     st.markdown("### Compare portfolios")
@@ -384,7 +383,7 @@ with st.sidebar:
         st.caption("No comparator selected. Global 60/40 is shown by default.")
     st.caption("Fixed statistical reference: Global 60/40. All returns in EUR.")
     st.divider()
-    st.caption(f"Validated history: {months[0]:%b %Y} to {months[-1]:%b %Y}. Data refreshed when the 24-hour cache expires.")
+    st.caption(f"Validated history: {months[0]:%b %Y} to {months[-1]:%b %Y}. Fixed end date; API data are refreshed when the 24-hour cache expires.")
 
 visible_benchmarks = selected_benchmarks or [gb.BENCHMARK]
 visible_portfolios = [name for name in gb.PORTFOLIOS if name == gb.STRATEGY or name in visible_benchmarks]
@@ -437,7 +436,7 @@ with builder:
                 plot(allocation_donut(target), "target_donut")
                 tickers = list(SHORT_NAMES)
                 holdings = pd.DataFrame({"Asset": [SHORT_NAMES[t] for t in tickers],
-                                         "Ticker": tickers,
+                                         "Ticker": [data.audit.at[t, "Yahoo ticker used"] for t in tickers],
                                          "Target": target.loc[tickers].to_numpy()})
                 st.dataframe(holdings, width="stretch", hide_index=True,
                              column_config={"Target": st.column_config.NumberColumn("Weight", format="percent")})
@@ -473,11 +472,20 @@ strategy = result.metrics[gb.STRATEGY]
 benchmark = result.metrics[gb.BENCHMARK]
 wealth = result.wealth * starting_capital
 selected_months = result.returns.index
-drawdown = wealth.div(wealth.cummax()) - 1
-cumulative_return = wealth.div(starting_capital) - 1
+normalized_wealth = result.wealth
+drawdown = normalized_wealth.div(normalized_wealth.cummax()) - 1
 
 with overview:
     st.subheader("Global Golden Butterfly · Investment overview")
+    reference_case = (tuple(sleeve_weights) == gb.DEFAULT_SLEEVE_WEIGHTS
+                      and small_cap_us == gb.DEFAULT_SMALL_CAP_US
+                      and frequency == gb.DEFAULT_REBALANCE
+                      and abs(transaction_cost - gb.COST) < 1e-12
+                      and start_date == months[0] and end_date == months[-1])
+    if reference_case:
+        st.caption("Notebook reference case · 226 monthly returns · same fixed sources and methodology. API vintage may differ from the prospectus.")
+    else:
+        st.caption("Custom scenario · use Reset to notebook reference to restore the full reference case.")
     cards = st.columns(5, gap="small")
     for col, metric, label, is_pct, lower_better in zip(
         cards[:4],
@@ -491,11 +499,11 @@ with overview:
     butterfly_end_value = wealth[gb.STRATEGY].iloc[-1]
     cards[4].metric("Butterfly end value", f"{butterfly_end_value:,.2f} EUR",
                     delta=f"{butterfly_end_value - starting_capital:+,.2f} EUR")
-    st.caption("KPI differences are measured against the fixed Global 60/40 reference.")
+    st.caption("The first four KPI differences are measured against the fixed Global 60/40 reference; the end-value difference is relative to starting capital.")
     with st.container(border=True):
-        panel_heading("Cumulative return",
-                      "Cumulative portfolio performance over the selected period, net of modeled rebalancing costs.")
-        plot(line_chart(cumulative_return, visible_portfolios, "return"), "return_chart")
+        panel_heading("Cumulative performance",
+                      "Normalized wealth, starting at 1 on the formation month-end, as in the notebook; net of modeled rebalancing costs.")
+        plot(line_chart(normalized_wealth, visible_portfolios, "wealth"), "return_chart")
     comparison_names = [name for name in visible_portfolios if name != gb.STRATEGY]
     with st.container(border=True):
         panel_heading("Comparison end values", "End capital for the benchmark portfolios currently selected.")
@@ -550,6 +558,7 @@ with builder:
         allocation = allocation.loc[allocation.sum(axis=1) > 0]
         table = allocation.map(lambda value: f"{value:.1%}")
         table.insert(0, "Product", [gb.NAMES[ticker] for ticker in allocation.index])
+        table.index = pd.Index([data.audit.at[t, "Yahoo ticker used"] for t in allocation.index], name="Ticker")
         st.dataframe(table, width="stretch")
         st.caption("The Global 40/60 benchmark matches the reference equity sleeve. Changing the strategy weights may break that equivalence.")
 
@@ -605,20 +614,22 @@ with methodology:
             ("Regression / active-return reference", gb.BENCHMARK, gb.BENCHMARK),
         ], columns=["Assumption", "Notebook reference", "Selected scenario"])
         st.dataframe(assumptions, width="stretch", hide_index=True)
-        st.markdown("**Trading implementation.** Fixed target weights are restored at the selected calendar month-end, after that month's return. Trading costs apply to gross purchases and sales. Initial formation, final liquidation, taxes, advisory fees and explicit FX conversion fees are excluded. Never means no rebalancing. Each selected window starts with fresh target weights. Cumulative returns are measured from the selected period start; ending euro values scale with the selected starting capital. No deposits or withdrawals are simulated.")
-        st.markdown("**Data and risk-free rate.** Adjusted closing prices proxy reinvested distributions. Foreign-currency assets are translated into EUR without currency hedging. The previous month-end ECB deposit facility rate divided by 12 is the monthly EUR risk-free proxy.")
+        st.markdown("**Trading implementation.** Fixed target weights are restored at the selected calendar month-end, after that month's return. Trading costs apply to gross purchases and sales. Initial formation, final liquidation, taxes, advisory fees and explicit FX conversion fees are excluded. Never means no rebalancing. Each selected window starts with fresh target weights. Normalized wealth starts at 1 as in the notebook; ending euro values scale with the selected starting capital. No deposits or withdrawals are simulated.")
+        st.markdown("**Data and risk-free rate.** The app uses the notebook's fixed Yahoo Finance listings and yfinance 0.2.66. Adjusted closing prices proxy reinvested distributions. USD prices are divided by Yahoo Finance EURUSD=X on or before each actual trading date (maximum seven days old). The preceding month-end ECB deposit facility rate (FM.D.U2.EUR.4F.KR.DFR.LEV), expressed in percent per year, is divided by 100 and 12. No provider or listing substitutions are allowed.")
     with st.container(border=True):
         panel_heading("Validated data sources", "Actual instruments and exchange listings used by the shared data loader.")
         st.caption(f"Common return history: {months[0]:%b %Y} to {months[-1]:%b %Y}. Selected formation month-end: {wealth.index[0]:%d %b %Y}. Risk-free source: {data.risk_free_source}.")
         audit_columns = ["Product", "Role", "Yahoo ticker used", "Price source", "Trading currency", "FX source", "First close", "Last close", "Month-end observations"]
         st.dataframe(data.audit[audit_columns], width="stretch")
-        st.caption("[Yahoo Finance](https://finance.yahoo.com/) · [ECB Data Portal](https://data.ecb.europa.eu/) · [FRED](https://fred.stlouisfed.org/)")
+        st.caption(f"API retrieval (UTC): {data.retrieved_at_utc}. Fixed reference cutoff: {gb.END_DATE}.")
+        st.caption("The app recomputes from live API observations. Historical adjustments or provider revisions can change the data vintage and results relative to the prospectus; no prospectus numbers are hard-coded.")
+        st.caption("[Yahoo Finance](https://finance.yahoo.com/) · [EUR/USD](https://finance.yahoo.com/quote/EURUSD=X/) · [ECB Data Portal](https://data.ecb.europa.eu/)")
     with st.container(border=True):
         panel_heading("Risks and limitations")
         st.markdown("""
 - Historical simulations are not forecasts. Equity, duration, inflation and currency risk remain, including simultaneous stock and bond declines.
 - DLS is dividend-oriented rather than a pure international small-cap-value fund. VBR, DLS and US comparator funds may not be directly available to EU retail investors.
-- The Global 60/40 benchmark uses equal long- and short-duration euro government bond sleeves, not a broad aggregate bond index. The Global Golden Butterfly uses VZLD.DE (or an alternative listing of the same ETC), while the US Golden Butterfly uses GLD. The US comparison jointly changes geography, bond duration, currency exposure and the gold product.
+- The Global 60/40 benchmark uses equal long- and short-duration euro government bond sleeves, not a broad aggregate bond index. The Global Golden Butterfly uses WisdomTree Physical Gold (fixed listing PHAU.L), while the US Golden Butterfly uses GLD. The US comparison jointly changes geography, bond duration, currency exposure and the gold product.
 - The fixed fund universe was selected retrospectively. Surviving funds and historical data availability can introduce selection and survivorship bias. Scenario changes after seeing the results are sensitivity analysis, not an out-of-sample test.
 - No missing prices are fabricated; the loader requires a complete common monthly history. Adjusted prices are total-return proxies, not official NAV returns. Market closing times and FX fixing times may differ.
         """)
