@@ -8,7 +8,7 @@ Financial Modeling, Group CH. Interactive historical backtest of the Global Gold
 - `golden_butterfly.py`: market-data readers, backtest, portfolio assumptions and deterministic calculation checks.
 - `requirements.txt`: Python dependencies.
 - `README.md`: this guide.
-- `.streamlit/config.toml`: light visual theme and accent color. Keep the hidden `.streamlit` directory in the repository root.
+- `.streamlit/config.toml`: sets Streamlit to light mode by default and defines the accent color. Keep the hidden `.streamlit` directory in the repository root.
 
 `golden_butterfly.py` replaces the old `trend_portfolio.py`. Remove the obsolete file from the repository; `app.py` imports `golden_butterfly`. The reference Jupyter notebook remains a standalone assignment deliverable.
 
