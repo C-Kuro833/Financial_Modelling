@@ -252,7 +252,7 @@ try:
                            gb.END_DATE, tuple(gb.ACQUISITION_VERSIONS.items()))
 except Exception as err:
     st.error("Historical market data could not be loaded or validated. No missing prices have been fabricated.")
-    st.caption("The app uses the same fixed Yahoo Finance and ECB sources as the notebook. Check provider access and retry; no alternate source or listing is substituted.")
+    st.caption("The app uses the same fixed Yahoo Finance and FRED sources as the notebook. Check provider access and retry; no alternate source or listing is substituted.")
     if st.button("Retry market data", key="retry_data"):
         get_market_data.clear()
         st.rerun()
@@ -615,7 +615,7 @@ with methodology:
         ], columns=["Assumption", "Notebook reference", "Selected scenario"])
         st.dataframe(assumptions, width="stretch", hide_index=True)
         st.markdown("**Trading implementation.** Fixed target weights are restored at the selected calendar month-end, after that month's return. Trading costs apply to gross purchases and sales. Initial formation, final liquidation, taxes, advisory fees and explicit FX conversion fees are excluded. Never means no rebalancing. Each selected window starts with fresh target weights. Normalized wealth starts at 1 as in the notebook; ending euro values scale with the selected starting capital. No deposits or withdrawals are simulated.")
-        st.markdown("**Data and risk-free rate.** The app uses the notebook's fixed Yahoo Finance listings and yfinance 0.2.66. Adjusted closing prices proxy reinvested distributions. USD prices are divided by Yahoo Finance EURUSD=X on or before each actual trading date (maximum seven days old). The preceding month-end ECB deposit facility rate (FM.D.U2.EUR.4F.KR.DFR.LEV), expressed in percent per year, is divided by 100 and 12. No provider or listing substitutions are allowed.")
+        st.markdown("**Data and risk-free rate.** The app uses the notebook's fixed Yahoo Finance listings and yfinance 0.2.66. All daily series, including EURUSD=X, are downloaded together with auto_adjust=True. USD prices are converted into EUR using the same-day or last available FX quote before taking the last close of each calendar month. Month-end asset prices must be no more than seven days old. The ECB deposit facility rate is retrieved from FRED (ECBDFR); the previous calendar month's last available annual percentage rate is divided by 100 and 12. As in the notebook, no separate FX or policy-rate age limit is imposed. No provider or listing substitutions are allowed.")
     with st.container(border=True):
         panel_heading("Validated data sources", "Actual instruments and exchange listings used by the shared data loader.")
         st.caption(f"Common return history: {months[0]:%b %Y} to {months[-1]:%b %Y}. Selected formation month-end: {wealth.index[0]:%d %b %Y}. Risk-free source: {data.risk_free_source}.")
@@ -623,7 +623,7 @@ with methodology:
         st.dataframe(data.audit[audit_columns], width="stretch")
         st.caption(f"API retrieval (UTC): {data.retrieved_at_utc}. Fixed reference cutoff: {gb.END_DATE}.")
         st.caption("The app recomputes from live API observations. Historical adjustments or provider revisions can change the data vintage and results relative to the prospectus; no prospectus numbers are hard-coded.")
-        st.caption("[Yahoo Finance](https://finance.yahoo.com/) · [EUR/USD](https://finance.yahoo.com/quote/EURUSD=X/) · [ECB Data Portal](https://data.ecb.europa.eu/)")
+        st.caption("[Yahoo Finance](https://finance.yahoo.com/) · [EUR/USD](https://finance.yahoo.com/quote/EURUSD=X/) · [FRED ECBDFR](https://fred.stlouisfed.org/series/ECBDFR)")
     with st.container(border=True):
         panel_heading("Risks and limitations")
         st.markdown("""

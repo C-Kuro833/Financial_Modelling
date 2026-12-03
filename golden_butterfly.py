@@ -4,17 +4,13 @@ The reference acquisition and validation functions below follow the submitted
 API-based notebook. No substitute listings, FX providers or policy-rate series
 are permitted. All scenarios use the same validated EUR return panel.
 """
-import io
-import time
-import json
-import hashlib
 from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 
-ACQUISITION_VERSIONS = {"requests": "2.32.5", "yfinance": "0.2.66"}
+ACQUISITION_VERSIONS = {"pandas": "2.2.3", "numpy": "2.4.6", "yfinance": "0.2.66"}
 
 # ---------------------------------------------------------------- settings
 START_DATE = "2008-02-01"
@@ -41,7 +37,7 @@ REBALANCE_MONTHS = {
     "Never": (),
 }
 PERIODS_PER_YEAR = 12
-DOWNLOAD_START = (FORMATION.to_period("M") - 1).start_time.strftime("%Y-%m-%d")
+DOWNLOAD_START = "2008-01-01"
 DOWNLOAD_END = (END + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 MONTHS = pd.period_range(FORMATION, END, freq="M")
 MONTH_ENDS = MONTHS.to_timestamp(how="end").normalize()
@@ -105,246 +101,103 @@ assert WEIGHTS.shape == (10, 5)
 assert np.allclose(WEIGHTS.sum(), 1) and (WEIGHTS >= 0).all().all()
 
 # ---------------------------------------------------------------- data
-def clean_series(s, name):
-    s = pd.to_numeric(s, errors="coerce").dropna().astype(float)
-    s.index = pd.DatetimeIndex(s.index).tz_localize(None).normalize()
-    s = s.sort_index()
-    if s.empty or s.index.has_duplicates or not np.isfinite(s).all():
-        raise ValueError(f"{name}: empty, duplicate or invalid observations")
-    return s.rename(name)
-
-
-def checked_prices(s, ticker):
-    s = clean_series(s, ticker).loc[DOWNLOAD_START:END]
-    if s.empty or (s <= 0).any():
-        raise ValueError(f"{ticker}: empty or nonpositive price series")
-    return s
-
-
-def month_end_observations(s):
-    rows = pd.DataFrame({"price": s, "observed_date": s.index})
-    last = rows.groupby(rows.index.to_period("M")).last().reindex(MONTHS)
-    last.index = MONTH_ENDS
-    lag = (last.index.to_series() - last["observed_date"]).dt.days
-    bad = last["price"].isna() | lag.isna() | (lag > 7) | (lag < 0)
-    if bad.any():
-        issues = []
-        for date in last.index[bad][:8]:
-            observed = last.at[date, "observed_date"]
-            why = ("no observation" if pd.isna(observed) else
-                   f"last close {observed.date()}, {int(lag.loc[date])} days from month-end")
-            issues.append(f"{date:%Y-%m} ({why})")
-        raise ValueError(f"missing/stale month-end closes ({int(bad.sum())} months): "
-                         + "; ".join(issues)
-                         + f". Available dates: {s.index.min().date()} to {s.index.max().date()}")
-    if (last["price"] <= 0).any():
-        raise ValueError("nonpositive month-end observation")
-    return last
-
-
-def asof_rate(s, dates, max_days=5):
-    return s.reindex(pd.DatetimeIndex(dates), method="ffill",
-                     tolerance=pd.Timedelta(days=max_days))
-
-
-
-# Fixed notebook API readers. Retries stay with the original source.
 PRICE_SOURCE = "Yahoo Finance / yfinance 0.2.66"
 FX_TICKER = "EURUSD=X"
 FX_SOURCE = "Yahoo Finance EURUSD=X / yfinance 0.2.66"
-RF_KEY = "D.U2.EUR.4F.KR.DFR.LEV"
-RF_SOURCE = "ECB FM." + RF_KEY
-
-
-def retry_same_source(fetch, label, attempts=3):
-    """Retry transient failures at the same provider; never change the dataset definition."""
-    errors = []
-    for attempt in range(attempts):
-        try:
-            return fetch()
-        except Exception as exc:
-            errors.append(f"{type(exc).__name__}: {exc}")
-            if attempt + 1 < attempts:
-                time.sleep(2 ** attempt)
-    raise RuntimeError(f"{label}: fixed source unavailable. No data were substituted. " + " | ".join(errors))
-
-
-def yahoo_daily(ticker, currency, is_fx=False):
-    import yfinance as yf
-    if yf.__version__ != ACQUISITION_VERSIONS["yfinance"]:
-        raise RuntimeError("The API capture requires the pinned yfinance version.")
-
-    def fetch():
-        obj = yf.Ticker(ticker)
-        history = obj.history(start=DOWNLOAD_START, end=DOWNLOAD_END, interval="1d",
-                              auto_adjust=not is_fx, actions=False, timeout=30)
-        if history.empty or "Close" not in history:
-            raise ValueError("no closing prices returned")
-        if obj.history_metadata.get("currency") != currency:
-            raise ValueError(f"currency mismatch: expected {currency}, got {obj.history_metadata.get('currency')!r}")
-        series = checked_prices(history["Close"], ticker)
-        month_end_observations(series)
-        return series
-
-    return retry_same_source(fetch, ticker)
-
-
-def ecb_daily():
-    import requests
-    url = f"https://data-api.ecb.europa.eu/service/data/FM/{RF_KEY}"
-
-    def fetch():
-        response = requests.get(url, params={"format": "csvdata", "startPeriod": DOWNLOAD_START,
-                                              "endPeriod": END_DATE}, timeout=40,
-                                headers={"User-Agent": "Mozilla/5.0", "Accept": "text/csv,*/*"})
-        response.raise_for_status()
-        frame = pd.read_csv(io.StringIO(response.text))
-        if not {"TIME_PERIOD", "OBS_VALUE"}.issubset(frame.columns):
-            raise ValueError("Unexpected ECB API response")
-        return clean_series(pd.Series(frame["OBS_VALUE"].to_numpy(),
-                                      index=pd.to_datetime(frame["TIME_PERIOD"])), RF_KEY).loc[DOWNLOAD_START:END]
-
-    return retry_same_source(fetch, RF_SOURCE)
-
-
-def asof_observations(series, dates, max_days=7):
-    """Values and their actual observation dates, never using a future observation."""
-    dates = pd.DatetimeIndex(dates)
-    pos = series.index.get_indexer(dates, method="pad", tolerance=pd.Timedelta(days=max_days))
-    if (pos < 0).any():
-        raise ValueError(f"{series.name}: missing contemporaneous observations")
-    return series.iloc[pos].to_numpy(dtype=float), series.index[pos]
-
-
-def date_text(value):
-    return pd.Timestamp(value).strftime("%Y-%m-%d")
-
-
-def capture_market_snapshot():
-    """API acquisition using exactly the notebook's fixed providers and listings."""
-    fx = yahoo_daily(FX_TICKER, "USD", is_fx=True)
-    assets = {}
-    for asset, (ticker, currency) in REFERENCE_LISTINGS.items():
-        print(f"Loading fixed reference listing {ticker} ({currency}) ...", flush=True)
-        obs = month_end_observations(yahoo_daily(ticker, currency))
-        if currency == "USD":
-            fx_values, fx_dates = asof_observations(fx, obs["observed_date"])
-        else:
-            fx_values, fx_dates = np.ones(len(obs)), [None] * len(obs)
-        observations = []
-        for (month, row), fx_value, fx_date in zip(obs.iterrows(), fx_values, fx_dates):
-            observations.append({"month_end": date_text(month), "price_date": date_text(row["observed_date"]),
-                                 "adjusted_close": float(row["price"]), "fx_usd_per_eur": float(fx_value),
-                                 "fx_date": None if fx_date is None else date_text(fx_date)})
-        assets[asset] = {"ticker": ticker, "currency": currency, "price_source": PRICE_SOURCE,
-                         "fx_source": FX_SOURCE if currency == "USD" else "Not required (EUR listing)",
-                         "observations": observations}
-        print(f"  OK: {len(observations)} complete month-end observations.", flush=True)
-    print("Loading fixed ECB deposit facility rate ...", flush=True)
-    policy = ecb_daily()
-    rates, rate_dates = asof_observations(policy, MONTH_ENDS[:-1])
-    rf_rows = [{"return_month_end": date_text(month), "as_of": date_text(prior),
-                "rate_date": date_text(actual), "annual_rate_pct": float(rate)}
-               for month, prior, actual, rate in zip(MONTH_ENDS[1:], MONTH_ENDS[:-1], rate_dates, rates)]
-    return {"schema_version": 1, "formation": date_text(FORMATION), "start": START_DATE,
-            "end": END_DATE, "retrieved_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "acquisition_versions": dict(ACQUISITION_VERSIONS), "assets": assets,
-            "risk_free": {"source": RF_SOURCE, "observations": rf_rows}}
-
-
-def snapshot_bytes(snapshot):
-    # Python's JSON float round-trip retains the exact binary64 input observations.
-    return json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
-                      allow_nan=False).encode("utf-8")
-
-
-def snapshot_digest(raw):
-    return hashlib.sha256(raw).hexdigest()
-
-
-def validate_snapshot(snapshot):
-    """Validate complete, correctly dated and finite reference inputs before using them."""
-    if (snapshot["schema_version"] != 1 or snapshot["formation"] != date_text(FORMATION)
-            or snapshot["start"] != START_DATE or snapshot["end"] != END_DATE):
-        raise ValueError("Snapshot schema or reference period mismatch")
-    if set(snapshot["assets"]) != set(ASSETS):
-        raise ValueError("Snapshot asset universe mismatch")
-    if snapshot["acquisition_versions"] != ACQUISITION_VERSIONS:
-        raise ValueError("Snapshot acquisition version mismatch")
-    timestamp = datetime.fromisoformat(snapshot["retrieved_at_utc"])
-    if timestamp.tzinfo is None or timestamp.date() < END.date():
-        raise ValueError("Invalid retrieval timestamp")
-    for asset, (ticker, currency) in REFERENCE_LISTINGS.items():
-        entry = snapshot["assets"][asset]
-        if (entry["ticker"] != ticker or entry["currency"] != currency or entry["price_source"] != PRICE_SOURCE
-                or entry["fx_source"] != (FX_SOURCE if currency == "USD" else "Not required (EUR listing)")):
-            raise ValueError(f"{asset}: reference source mismatch")
-        frame = pd.DataFrame(entry["observations"])
-        month_dates = pd.DatetimeIndex(pd.to_datetime(frame["month_end"]))
-        observed = pd.DatetimeIndex(pd.to_datetime(frame["price_date"]))
-        if not month_dates.equals(MONTH_ENDS) or observed.isna().any():
-            raise ValueError(f"{asset}: missing or misaligned monthly observations")
-        lag = (month_dates - observed).days
-        if (lag < 0).any() or (lag > 7).any() or not (observed.to_period("M") == month_dates.to_period("M")).all():
-            raise ValueError(f"{asset}: invalid month-end trading date")
-        values = frame[["adjusted_close", "fx_usd_per_eur"]].to_numpy(dtype=float)
-        if not np.isfinite(values).all() or (values <= 0).any():
-            raise ValueError(f"{asset}: nonpositive or invalid adjusted close/FX rate")
-        if currency == "USD":
-            fx_dates = pd.DatetimeIndex(pd.to_datetime(frame["fx_date"]))
-            fx_lag = (observed - fx_dates).days
-            if fx_dates.isna().any() or (fx_lag < 0).any() or (fx_lag > 7).any():
-                raise ValueError(f"{asset}: invalid FX observation date")
-        elif not (frame["fx_date"].isna().all() and (values[:, 1] == 1).all()):
-            raise ValueError(f"{asset}: EUR prices must not be FX-converted")
-    rf = pd.DataFrame(snapshot["risk_free"]["observations"])
-    if snapshot["risk_free"]["source"] != RF_SOURCE:
-        raise ValueError("Unexpected risk-free source")
-    if not pd.DatetimeIndex(pd.to_datetime(rf["return_month_end"])).equals(MONTH_ENDS[1:]):
-        raise ValueError("Incomplete risk-free monthly observations")
-    prior = pd.DatetimeIndex(pd.to_datetime(rf["as_of"]))
-    observed = pd.DatetimeIndex(pd.to_datetime(rf["rate_date"]))
-    lag = (prior - observed).days
-    if (not prior.equals(MONTH_ENDS[:-1]) or observed.isna().any()
-            or (lag < 0).any() or (lag > 7).any()
-            or not np.isfinite(rf["annual_rate_pct"].to_numpy(dtype=float)).all()):
-        raise ValueError("Invalid or forward-looking risk-free observations")
-
-
-def market_data_from_snapshot(snapshot):
-    """Validate API observations and recompute the notebook's EUR return panel."""
-    raw = snapshot_bytes(snapshot)
-    validate_snapshot(snapshot)
-    prices, audit = {}, []
-    for asset in ASSETS:
-        entry = snapshot["assets"][asset]
-        rows = pd.DataFrame(entry["observations"])
-        values = rows["adjusted_close"].to_numpy(dtype=float) / rows["fx_usd_per_eur"].to_numpy(dtype=float)
-        prices[asset] = values
-        audit.append({"Asset": asset, "Product": ASSETS[asset]["name"], "Role": ASSETS[asset]["role"],
-                      "Yahoo ticker used": entry["ticker"], "Price source": entry["price_source"],
-                      "Trading currency": entry["currency"], "FX source": entry["fx_source"],
-                      "First close": rows["price_date"].iloc[0], "Last close": rows["price_date"].iloc[-1],
-                      "Month-end observations": len(values)})
-    prices = pd.DataFrame(prices, index=MONTH_ENDS)
-    assert np.isfinite(prices).all().all() and (prices > 0).all().all()
-    policy = pd.DataFrame(snapshot["risk_free"]["observations"])
-    rf = pd.Series(policy["annual_rate_pct"].to_numpy(dtype=float) / 100 / PERIODS_PER_YEAR,
-                   index=MONTH_ENDS[1:], name="EUR risk-free proxy")
-    returns = prices.pct_change(fill_method=None).iloc[1:]
-    assert returns.index.equals(rf.index) and np.isfinite(returns).all().all()
-    assert (returns > -1).all().all()
-    return SimpleNamespace(
-        prices=prices, returns=returns, risk_free=rf,
-        audit=pd.DataFrame(audit).set_index("Asset"), risk_free_source=RF_SOURCE,
-        retrieved_at_utc=snapshot["retrieved_at_utc"], snapshot_sha256=snapshot_digest(raw),
-    )
+RF_KEY = "ECBDFR"
+RF_URL = "https://fred.stlouisfed.org/graph/fredgraph.csv?id=ECBDFR"
+RF_SOURCE = "FRED ECBDFR (ECB deposit facility rate)"
 
 
 def load_market_data():
-    """Fetch current API vintage of the fixed reference window (not a frozen file)."""
-    return market_data_from_snapshot(capture_market_snapshot())
+    """Use the acquisition and monthly-return rules of the assignment notebook."""
+    import yfinance as yf
 
+    if yf.__version__ != ACQUISITION_VERSIONS["yfinance"]:
+        raise RuntimeError("The reference data loader requires yfinance 0.2.66.")
+
+    # Notebook Section 2: download the ten fixed listings and EUR/USD together.
+    tickers = [ticker for ticker, currency in REFERENCE_LISTINGS.values()] + [FX_TICKER]
+    options = dict(start=DOWNLOAD_START, end=DOWNLOAD_END, interval="1d",
+                   auto_adjust=True, progress=False, threads=False)
+    data = yf.download(tickers, **options)
+    if "Close" not in data:
+        raise ValueError("Yahoo Finance returned no closing-price data.")
+    daily = data["Close"].copy().reindex(columns=tickers)
+
+    # As in the notebook, retry entirely missing tickers once at the same provider.
+    missing = [ticker for ticker in tickers if daily[ticker].isna().all()]
+    if missing:
+        print(f"No data returned for {missing}; downloading them again.", flush=True)
+        retry = yf.download(missing, **options)
+        if "Close" not in retry:
+            raise ValueError(f"Yahoo Finance returned no closing prices for {missing}.")
+        again = retry["Close"].copy().reindex(columns=missing)
+        daily = daily.combine_first(again)
+
+    still_missing = [ticker for ticker in tickers if daily[ticker].isna().all()]
+    if still_missing:
+        raise ValueError(f"Missing Yahoo Finance series after retry: {still_missing}")
+    if not daily.index.is_unique or not daily.index.is_monotonic_increasing:
+        raise ValueError("Daily Yahoo Finance dates must be unique and increasing.")
+
+    # Match the notebook: convert at daily frequency before selecting month-ends.
+    # Forward-fill the FX rate only; do not forward-fill asset prices.
+    # The notebook does not impose a separate age limit on the carried FX quote.
+    usd_per_eur = daily[FX_TICKER].ffill()
+    if (usd_per_eur.dropna() <= 0).any() or not np.isfinite(usd_per_eur.dropna()).all():
+        raise ValueError("Invalid EUR/USD exchange rate.")
+    for ticker, currency in REFERENCE_LISTINGS.values():
+        if currency == "USD":
+            daily[ticker] = daily[ticker] / usd_per_eur
+
+    monthly = daily.resample("ME").last().loc[FORMATION:END]
+    prices_eur = monthly[[ticker for ticker, _ in REFERENCE_LISTINGS.values()]].copy()
+    prices_eur.columns = pd.Index(TICKERS, name="Product")
+    asset_returns = (prices_eur / prices_eur.shift(1) - 1).iloc[1:]
+
+    # Notebook Section 2: ECB deposit facility rate via FRED, not the ECB API.
+    # Use the last available rate in the previous calendar month, without a
+    # separate age limit. Annual percentage rates become monthly decimal rates.
+    ecb_rate = pd.read_csv(RF_URL, index_col=0, parse_dates=True)[RF_KEY]
+    risk_free = (ecb_rate.resample("ME").last().shift(1) / 100 / 12).loc[asset_returns.index]
+
+    # Validate the same complete month-end panel and 7-day price freshness rule.
+    # Additional sanity checks reject invalid inputs rather than changing them.
+    if not prices_eur.index.equals(MONTH_ENDS) or prices_eur.shape != (227, 10):
+        raise ValueError("Expected 227 month-end prices for each of the ten products.")
+    if not np.isfinite(prices_eur.to_numpy()).all() or (prices_eur <= 0).any().any():
+        raise ValueError("Missing or invalid month-end prices; retry the Yahoo Finance download.")
+    if not asset_returns.index.equals(MONTH_ENDS[1:]) or not risk_free.index.equals(asset_returns.index):
+        raise ValueError("Expected 226 aligned monthly returns and risk-free rates.")
+    if not np.isfinite(risk_free.to_numpy()).all():
+        raise ValueError("Missing or invalid FRED risk-free rates.")
+    if not np.isfinite(asset_returns.to_numpy()).all() or (asset_returns <= -1).any().any():
+        raise ValueError("Invalid monthly asset returns.")
+
+    audit_rows = []
+    for product, (ticker, currency) in REFERENCE_LISTINGS.items():
+        trade_dates = daily[ticker].dropna().index.to_series()
+        last_close = trade_dates.resample("ME").last().loc[FORMATION:END]
+        days_before = (last_close.index.to_series() - last_close).dt.days
+        if (not last_close.index.equals(MONTH_ENDS) or last_close.isna().any()
+                or (days_before > 7).any() or (days_before < 0).any()):
+            raise ValueError(f"Missing or stale month-end price for {ticker}.")
+        audit_rows.append({"Asset": product, "Product": ASSETS[product]["name"],
+                           "Role": ASSETS[product]["role"], "Yahoo ticker used": ticker,
+                           "Price source": f"Yahoo Finance / yfinance {yf.__version__}",
+                           "Trading currency": currency,
+                           "FX source": (f"Yahoo Finance EURUSD=X / yfinance {yf.__version__}"
+                                         if currency == "USD" else "Not required (EUR listing)"),
+                           "First close": last_close.iloc[0].date(),
+                           "Last close": last_close.iloc[-1].date(),
+                           "Month-end observations": len(last_close)})
+
+    return SimpleNamespace(
+        prices=prices_eur, returns=asset_returns, risk_free=risk_free,
+        audit=pd.DataFrame(audit_rows).set_index("Asset"), risk_free_source=RF_SOURCE,
+        retrieved_at_utc=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    )
 
 
 # ---------------------------------------------------------------- allocation and backtest
@@ -496,25 +349,26 @@ def performance_measures(returns, benchmark_returns, risk_free):
     excess = returns - risk_free
     benchmark_excess = benchmark_returns - risk_free
     active = returns - benchmark_returns
-    variance = benchmark_excess.var(ddof=1)
-    beta = excess.cov(benchmark_excess) / variance if variance > 1e-20 else np.nan
+    variance = benchmark_excess.var()
+    beta = excess.cov(benchmark_excess) / variance if variance > 0 else np.nan
     alpha = k * (excess.mean() - beta * benchmark_excess.mean())
 
     def ratio(mean, deviation):
-        return np.sqrt(k) * mean / deviation if deviation > 1e-12 else np.nan
+        return np.sqrt(k) * mean / deviation if deviation > 0 else np.nan
 
-    wealth = np.r_[1.0, (1 + returns).cumprod().to_numpy()]
-    max_drawdown = np.min(wealth / np.maximum.accumulate(wealth) - 1)
-    cagr = wealth[-1] ** (k / len(returns)) - 1
-    worst_12m = ((1 + returns).rolling(12).apply(np.prod, raw=True) - 1).min()
-    downside_deviation = np.sqrt(np.mean(np.minimum(excess.to_numpy(), 0.0) ** 2))
+    wealth = (1 + returns).cumprod()
+    high_water_mark = np.maximum(wealth.cummax(), 1)
+    max_drawdown = (wealth / high_water_mark - 1).min()
+    cagr = wealth.iloc[-1] ** (k / len(returns)) - 1
+    worst_12m = ((1 + returns).rolling(12).apply(np.prod) - 1).min()
+    downside_deviation = np.sqrt((np.minimum(excess, 0) ** 2).mean())
     return pd.Series({
         "Annualized average return": k * returns.mean(),
-        "Annualized volatility": np.sqrt(k) * returns.std(ddof=1),
-        "Sharpe ratio": ratio(excess.mean(), excess.std(ddof=1)),
+        "Annualized volatility": np.sqrt(k) * returns.std(),
+        "Sharpe ratio": ratio(excess.mean(), excess.std()),
         "Alpha (annualized)": alpha,
         "Beta": beta,
-        "Information ratio": ratio(active.mean(), active.std(ddof=1)),
+        "Information ratio": ratio(active.mean(), active.std()),
         "Maximum drawdown": max_drawdown,
         "CAGR": cagr,
         "Worst 12-month return": worst_12m,
@@ -657,9 +511,6 @@ def check_calculations():
         "SHY": ("SHY", "USD"), "GLD": ("GLD", "USD"),
     }
     assert len(MONTH_ENDS) == 227
-    fx = pd.Series([1.2, 1.3], index=pd.to_datetime(["2008-01-04", "2008-01-07"]))
-    fx_values, fx_dates = asof_observations(fx, pd.to_datetime(["2008-01-06"]))
-    assert np.isclose(fx_values[0], 1.2) and fx_dates[0] == pd.Timestamp("2008-01-04")
     monthly = backtest(toy, target, 0, "Monthly")
     quarterly = backtest(toy, target, 0, "Quarterly")
     assert np.isclose(monthly["wealth"].iloc[2], 2.25)
