@@ -1,8 +1,9 @@
 """Global Golden Butterfly: notebook-aligned data and interactive backtest.
 
 The reference acquisition and validation functions below follow the submitted
-API-based notebook. No substitute listings, FX providers or policy-rate series
-are permitted. All scenarios use the same validated EUR return panel.
+API-based notebook, including the three justETF total-return series. No
+substitute providers, funds, FX or policy-rate series are permitted. All
+scenarios use the same validated EUR return panel.
 """
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -42,8 +43,9 @@ DOWNLOAD_END = (END + pd.Timedelta(days=1)).strftime("%Y-%m-%d")
 MONTHS = pd.period_range(FORMATION, END, freq="M")
 MONTH_ENDS = MONTHS.to_timestamp(how="end").normalize()
 
-# Fixed reference listings of the SAME securities; no automatic listing fallback.
-# Tuples: (Yahoo Finance ticker, trading currency).
+# Fixed reference labels of the SAME securities; no automatic listing fallback.
+# Tuples: (reference ticker, price-series currency). Three EUR funds are
+# retrieved by ISIN from justETF instead of by their reference Yahoo ticker.
 ASSETS = {
     "IQQW.DE": {"name": "iShares MSCI World UCITS ETF (Dist)",
                 "role": "Developed-market equity growth",
@@ -79,6 +81,13 @@ ASSETS.update({
 REFERENCE_LISTINGS = {asset: details["listings"][0] for asset, details in ASSETS.items()}
 assert all(len(details["listings"]) == 1 for details in ASSETS.values())
 
+# Corrected notebook: use the same funds by ISIN, with reinvested distributions.
+JUSTETF_ISINS = {
+    "IQQW.DE": "IE00B0M62Q58",
+    "IBGL.MI": "IE00B1FZS913",
+    "IBGS.MI": "IE00B14X4Q57",
+}
+
 STRATEGY = "Global Golden Butterfly"
 BENCHMARK = "Global 60/40"
 # Main strategy and four comparators; unlisted holdings receive zero weight.
@@ -101,7 +110,7 @@ assert WEIGHTS.shape == (10, 5)
 assert np.allclose(WEIGHTS.sum(), 1) and (WEIGHTS >= 0).all().all()
 
 # ---------------------------------------------------------------- data
-PRICE_SOURCE = "Yahoo Finance / yfinance 0.2.66"
+PRICE_SOURCE = "justETF total-return series and Yahoo Finance / yfinance 0.2.66"
 FX_TICKER = "EURUSD=X"
 FX_SOURCE = "Yahoo Finance EURUSD=X / yfinance 0.2.66"
 RF_KEY = "ECBDFR"
@@ -112,12 +121,14 @@ RF_SOURCE = "FRED ECBDFR (ECB deposit facility rate)"
 def load_market_data():
     """Use the acquisition and monthly-return rules of the assignment notebook."""
     import yfinance as yf
+    import justetf_scraping
 
     if yf.__version__ != ACQUISITION_VERSIONS["yfinance"]:
         raise RuntimeError("The reference data loader requires yfinance 0.2.66.")
 
-    # Notebook Section 2: download the ten fixed listings and EUR/USD together.
-    tickers = [ticker for ticker, currency in REFERENCE_LISTINGS.values()] + [FX_TICKER]
+    # Corrected notebook: seven Yahoo listings and EUR/USD in one download.
+    tickers = [ticker for ticker, _ in REFERENCE_LISTINGS.values()
+               if ticker not in JUSTETF_ISINS] + [FX_TICKER]
     options = dict(start=DOWNLOAD_START, end=DOWNLOAD_END, interval="1d",
                    auto_adjust=True, progress=False, threads=False)
     data = yf.download(tickers, **options)
@@ -151,6 +162,35 @@ def load_market_data():
         if currency == "USD":
             daily[ticker] = daily[ticker] / usd_per_eur
 
+    # Same EUR total-return input as the corrected notebook. The three series
+    # already include reinvested distributions; no extra dividend or FX adjustment.
+    start_date = pd.Timestamp(FORMATION).replace(day=1)
+    expected_months = pd.date_range(FORMATION, END, freq="ME")
+    for ticker, isin in JUSTETF_ISINS.items():
+        df = justetf_scraping.load_chart(isin, currency="EUR")
+        df.index = pd.to_datetime(df.index).tz_localize(None)
+        df = df.sort_index()
+        if not df.index.is_unique:
+            raise ValueError(f"Duplicate justETF dates: {ticker}")
+
+        series = pd.to_numeric(df["quote_with_reinvested_dividends"], errors="coerce").dropna()
+        series = series.loc[start_date:END]
+        if not np.isfinite(series.to_numpy()).all() or not (series > 0).all():
+            raise ValueError(f"Invalid justETF prices: {ticker}")
+        monthly_justetf = series.resample("ME").last().reindex(expected_months)
+        if not monthly_justetf.notna().all():
+            raise ValueError(f"Missing justETF monthly prices: {ticker}")
+
+        # Same historical distribution coverage check as the corrected notebook.
+        dividends = pd.to_numeric(df["dividends"], errors="coerce").loc["2008":"2013"]
+        annual_distributions = dividends.groupby(dividends.index.year).sum().reindex(range(2008, 2014))
+        if not annual_distributions.notna().all() or not (annual_distributions > 0).all():
+            raise ValueError(f"Missing historical justETF distributions: {ticker}")
+        print(f"{ticker} ({isin}): {len(monthly_justetf)} monthly observations from justETF", flush=True)
+        print("Recorded distributions, 2008-2013 (EUR per share):", flush=True)
+        print(annual_distributions.round(4).to_string(), flush=True)
+        daily = daily.join(series.rename(ticker), how="outer").sort_index()
+
     monthly = daily.resample("ME").last().loc[FORMATION:END]
     prices_eur = monthly[[ticker for ticker, _ in REFERENCE_LISTINGS.values()]].copy()
     prices_eur.columns = pd.Index(TICKERS, name="Product")
@@ -167,7 +207,7 @@ def load_market_data():
     if not prices_eur.index.equals(MONTH_ENDS) or prices_eur.shape != (227, 10):
         raise ValueError("Expected 227 month-end prices for each of the ten products.")
     if not np.isfinite(prices_eur.to_numpy()).all() or (prices_eur <= 0).any().any():
-        raise ValueError("Missing or invalid month-end prices; retry the Yahoo Finance download.")
+        raise ValueError("Missing or invalid month-end prices; retry the data download.")
     if not asset_returns.index.equals(MONTH_ENDS[1:]) or not risk_free.index.equals(asset_returns.index):
         raise ValueError("Expected 226 aligned monthly returns and risk-free rates.")
     if not np.isfinite(risk_free.to_numpy()).all():
@@ -184,13 +224,14 @@ def load_market_data():
                 or (days_before > 7).any() or (days_before < 0).any()):
             raise ValueError(f"Missing or stale month-end price for {ticker}.")
         audit_rows.append({"Asset": product, "Product": ASSETS[product]["name"],
-                           "Role": ASSETS[product]["role"], "Yahoo ticker used": ticker,
-                           "Price source": f"Yahoo Finance / yfinance {yf.__version__}",
-                           "Trading currency": currency,
+                           "Role": ASSETS[product]["role"], "Reference ticker": ticker,
+                           "Price source": (f"justETF / {JUSTETF_ISINS[ticker]} (reinvested distributions)"
+                                            if ticker in JUSTETF_ISINS else f"Yahoo Finance / yfinance {yf.__version__}"),
+                           "Series currency": currency,
                            "FX source": (f"Yahoo Finance EURUSD=X / yfinance {yf.__version__}"
-                                         if currency == "USD" else "Not required (EUR listing)"),
-                           "First close": last_close.iloc[0].date(),
-                           "Last close": last_close.iloc[-1].date(),
+                                         if currency == "USD" else "Not required (series in EUR)"),
+                           "First observation": last_close.iloc[0].date(),
+                           "Last observation": last_close.iloc[-1].date(),
                            "Month-end observations": len(last_close)})
 
     return SimpleNamespace(

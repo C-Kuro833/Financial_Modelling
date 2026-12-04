@@ -141,7 +141,7 @@ h3 { font-size:1.12rem; }
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner="Loading and validating historical market data...")
-def get_market_data(reference_listings, sample_start, sample_end, acquisition_versions):
+def get_market_data(reference_listings, justetf_isins, sample_start, sample_end, acquisition_versions):
     # Fixed dataset definition is part of the cache key.
     return gb.load_market_data()
 
@@ -248,11 +248,11 @@ def risk_return_chart(metrics, names):
 
 
 try:
-    data = get_market_data(tuple(gb.REFERENCE_LISTINGS.items()), gb.START_DATE,
+    data = get_market_data(tuple(gb.REFERENCE_LISTINGS.items()), tuple(gb.JUSTETF_ISINS.items()), gb.START_DATE,
                            gb.END_DATE, tuple(gb.ACQUISITION_VERSIONS.items()))
 except Exception as err:
     st.error("Historical market data could not be loaded or validated. No missing prices have been fabricated.")
-    st.caption("The app uses the same fixed Yahoo Finance and FRED sources as the notebook. Check provider access and retry; no alternate source or listing is substituted.")
+    st.caption("The app uses the same fixed justETF, Yahoo Finance and FRED sources as the notebook. Check provider access and retry; no alternate source or listing is substituted.")
     if st.button("Retry market data", key="retry_data"):
         get_market_data.clear()
         st.rerun()
@@ -436,7 +436,7 @@ with builder:
                 plot(allocation_donut(target), "target_donut")
                 tickers = list(SHORT_NAMES)
                 holdings = pd.DataFrame({"Asset": [SHORT_NAMES[t] for t in tickers],
-                                         "Ticker": [data.audit.at[t, "Yahoo ticker used"] for t in tickers],
+                                         "Reference ticker": [data.audit.at[t, "Reference ticker"] for t in tickers],
                                          "Target": target.loc[tickers].to_numpy()})
                 st.dataframe(holdings, width="stretch", hide_index=True,
                              column_config={"Target": st.column_config.NumberColumn("Weight", format="percent")})
@@ -558,7 +558,7 @@ with builder:
         allocation = allocation.loc[allocation.sum(axis=1) > 0]
         table = allocation.map(lambda value: f"{value:.1%}")
         table.insert(0, "Product", [gb.NAMES[ticker] for ticker in allocation.index])
-        table.index = pd.Index([data.audit.at[t, "Yahoo ticker used"] for t in allocation.index], name="Ticker")
+        table.index = pd.Index([data.audit.at[t, "Reference ticker"] for t in allocation.index], name="Reference ticker")
         st.dataframe(table, width="stretch")
         st.caption("The Global 40/60 benchmark matches the reference equity sleeve. Changing the strategy weights may break that equivalence.")
 
@@ -615,15 +615,15 @@ with methodology:
         ], columns=["Assumption", "Notebook reference", "Selected scenario"])
         st.dataframe(assumptions, width="stretch", hide_index=True)
         st.markdown("**Trading implementation.** Fixed target weights are restored at the selected calendar month-end, after that month's return. Trading costs apply to gross purchases and sales. Initial formation, final liquidation, taxes, advisory fees and explicit FX conversion fees are excluded. Never means no rebalancing. Each selected window starts with fresh target weights. Normalized wealth starts at 1 as in the notebook; ending euro values scale with the selected starting capital. No deposits or withdrawals are simulated.")
-        st.markdown("**Data and risk-free rate.** The app uses the notebook's fixed Yahoo Finance listings and yfinance 0.2.66. All daily series, including EURUSD=X, are downloaded together with auto_adjust=True. USD prices are converted into EUR using the same-day or last available FX quote before taking the last close of each calendar month. Month-end asset prices must be no more than seven days old. The ECB deposit facility rate is retrieved from FRED (ECBDFR); the previous calendar month's last available annual percentage rate is divided by 100 and 12. As in the notebook, no separate FX or policy-rate age limit is imposed. No provider or listing substitutions are allowed.")
+        st.markdown("**Data and risk-free rate.** The MSCI World ETF and the two euro government bond ETFs use justETF EUR total-return series by ISIN, with reinvested distributions. The remaining seven instruments and EURUSD=X use Yahoo Finance (yfinance 0.2.66, auto_adjust=True). USD prices are converted into EUR using the same-day or last available FX quote. No extra FX or dividend adjustment is applied to the justETF series. The last available observation of each month is used; month-end asset observations must be no more than seven days old. Historical distributions in 2008–2013 are checked for the three justETF funds. The ECB deposit facility rate is retrieved from FRED (ECBDFR); the previous calendar month's last available annual percentage rate is divided by 100 and 12. As in the notebook, no separate FX or policy-rate age limit is imposed. No provider or listing substitutions are allowed.")
     with st.container(border=True):
-        panel_heading("Validated data sources", "Actual instruments and exchange listings used by the shared data loader.")
+        panel_heading("Validated data sources", "Reference tickers and actual price sources used by the shared data loader. For justETF funds, the ISIN identifies the series.")
         st.caption(f"Common return history: {months[0]:%b %Y} to {months[-1]:%b %Y}. Selected formation month-end: {wealth.index[0]:%d %b %Y}. Risk-free source: {data.risk_free_source}.")
-        audit_columns = ["Product", "Role", "Yahoo ticker used", "Price source", "Trading currency", "FX source", "First close", "Last close", "Month-end observations"]
+        audit_columns = ["Product", "Role", "Reference ticker", "Price source", "Series currency", "FX source", "First observation", "Last observation", "Month-end observations"]
         st.dataframe(data.audit[audit_columns], width="stretch")
         st.caption(f"API retrieval (UTC): {data.retrieved_at_utc}. Fixed reference cutoff: {gb.END_DATE}.")
         st.caption("The app recomputes from live API observations. Historical adjustments or provider revisions can change the data vintage and results relative to the prospectus; no prospectus numbers are hard-coded.")
-        st.caption("[Yahoo Finance](https://finance.yahoo.com/) · [EUR/USD](https://finance.yahoo.com/quote/EURUSD=X/) · [FRED ECBDFR](https://fred.stlouisfed.org/series/ECBDFR)")
+        st.caption("[justETF](https://www.justetf.com/) · [Yahoo Finance](https://finance.yahoo.com/) · [EUR/USD](https://finance.yahoo.com/quote/EURUSD=X/) · [FRED ECBDFR](https://fred.stlouisfed.org/series/ECBDFR)")
     with st.container(border=True):
         panel_heading("Risks and limitations")
         st.markdown("""
@@ -631,7 +631,7 @@ with methodology:
 - DLS is dividend-oriented rather than a pure international small-cap-value fund. VBR, DLS and US comparator funds may not be directly available to EU retail investors.
 - The Global 60/40 benchmark uses equal long- and short-duration euro government bond sleeves, not a broad aggregate bond index. The Global Golden Butterfly uses WisdomTree Physical Gold (fixed listing PHAU.L), while the US Golden Butterfly uses GLD. The US comparison jointly changes geography, bond duration, currency exposure and the gold product.
 - The fixed fund universe was selected retrospectively. Surviving funds and historical data availability can introduce selection and survivorship bias. Scenario changes after seeing the results are sensitivity analysis, not an out-of-sample test.
-- No missing prices are fabricated; the loader requires a complete common monthly history. Adjusted prices are total-return proxies, not official NAV returns. Market closing times and FX fixing times may differ.
+- No missing prices are fabricated; the loader requires a complete common monthly history. The justETF and Yahoo Finance series are total-return proxies, not official NAV returns. Market closing times, valuation methods and FX fixing times may differ. The unofficial justETF endpoint may change or become unavailable.
         """)
 
 st.markdown('<div class="gb-footer">Global Golden Butterfly · Financial Modeling / Group CH · Educational historical simulation, not investment advice.</div>', unsafe_allow_html=True)

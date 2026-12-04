@@ -9,7 +9,7 @@ Interactive Streamlit app for the Global Golden Butterfly strategy. Users can ch
 
 ## Run locally
 
-Python 3.13 and an internet connection are required. From the repository root, run:
+Python 3.13, Git and an internet connection are required. From the repository root, run:
 
 ```bash
 python -m pip install -r requirements.txt
